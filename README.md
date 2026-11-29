@@ -16,6 +16,16 @@ See [rendering requirements coverage](docs/requirements-coverage.md) and
 
 ## Excel tables
 
+Import `excel::Excel` to use `pack.open_sheet("Item").await?` or enumerate names
+with `pack.sheet_catalog().await?`. A `Sheet` keeps the name and EXH together.
+Use `read_page_for_row` for a point lookup or `pages(language)` to read with
+`next().await?` and iterate each loaded page's `rows()` synchronously.
+`excel::schema::Schema` is an optional,
+independent field map: construct it from caller-provided definitions, bind it to
+`sheet.header()` to check the column layout, then resolve names to indices for
+`row.field(index)`. Schema file loading and game-version selection are up to the
+caller.
+
 `excel::Exh` / `excel::Exd` decode EXH v3 and EXD v2 metadata, ordinary rows,
 parent/subrow keys and all declared scalar/packed-bool/string fields by numeric
 column index. Subrows share one parent string pool after all fixed records;

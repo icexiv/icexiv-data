@@ -1,10 +1,66 @@
-//! Binary parsers for Excel headers (EXH) and pages (EXD).
+//! Open FFXIV sheets through [`Excel`], or parse extracted EXH and EXD bytes.
 //!
 //! [`Exh`] describes column layouts, pagination, languages and the row variant.
 //! [`Exd`] borrows page bytes and its header, and exposes typed fields
 //! by numeric column index. Column names and game-specific semantics need an
 //! external schema; strings remain raw bytes (potentially SeString payloads).
-//! Parsing is synchronous and operates only on byte slices, with no I/O.
+//! The EXH and EXD parsers are synchronous and operate only on byte slices.
+//!
+//! # Scanning a sheet in SqPack
+//!
+//! ```
+//! use icexiv_data::{
+//!     excel::{AccessError, Excel, Language},
+//!     sqpack::{PackSource, SqPack},
+//! };
+//!
+//! async fn scan<S: PackSource>(pack: &SqPack<S>) -> Result<(), AccessError<S::Error>> {
+//!     let sheet = pack.open_sheet("Item").await?;
+//!     let mut pages = sheet.pages(Language::ChineseSimplified)?;
+//!     while let Some(page) = pages.next().await? {
+//!         for row in page.rows() {
+//!             println!("{}: {:?}", row.id(), row.field(0)?);
+//!         }
+//!     }
+//!     Ok(())
+//! }
+//! ```
+//!
+//! # Reading a named field
+//!
+//! The optional [`schema::Schema`] checks a caller-supplied name-to-column map
+//! against an EXH. Load or construct the mapping separately, then resolve the
+//! fields you need before scanning rows. The example uses `Item` column 10
+//! from a specific client layout; matching the column type alone does not
+//! establish that a mapping is correct for another game version.
+//!
+//! ```
+//! use icexiv_data::{
+//!     excel::{ColumnType, Language, Sheet, schema::{Field, Schema}},
+//!     sqpack::PackSource,
+//! };
+//! use std::{collections::BTreeMap, error::Error};
+//!
+//! async fn print_icons<S: PackSource>(sheet: &Sheet<'_, S>) -> Result<(), Box<dyn Error>>
+//! where
+//!     S::Error: Error + 'static,
+//! {
+//!     let schema = Schema::new(BTreeMap::from([(
+//!         "icon".to_owned(),
+//!         Field { column: 10, data_type: ColumnType::UInt16 },
+//!     )]));
+//!     let fields = schema.bind(sheet.header())?;
+//!     let icon = fields.index("icon")?;
+//!
+//!     let mut pages = sheet.pages(Language::ChineseSimplified)?;
+//!     while let Some(page) = pages.next().await? {
+//!         for row in page.rows() {
+//!             println!("{}: {:?}", row.id(), row.field(icon)?);
+//!         }
+//!     }
+//!     Ok(())
+//! }
+//! ```
 //!
 //! # Parsing header and page bytes
 //!
@@ -34,9 +90,12 @@
 
 pub mod exd;
 pub mod exh;
+pub mod schema;
+mod sheet;
 
 pub use exd::{Exd, Row, Value};
 pub use exh::{Column, ColumnType, Exh, Language, Page, Variant};
+pub use sheet::{AccessError, Catalog, CatalogEntry, Excel, Sheet, SheetPage, SheetPages};
 
 use binrw::{BinRead, Endian};
 use std::fmt;

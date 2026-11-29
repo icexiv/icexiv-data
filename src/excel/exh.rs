@@ -280,25 +280,38 @@ impl Exh {
         sheet: &str,
         language: Language,
     ) -> Result<impl ExactSizeIterator<Item = String> + '_> {
-        if !sheet.split('/').all(|part| {
-            !part.is_empty()
-                && part != "."
-                && part != ".."
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-        }) {
+        if !valid_sheet_name(sheet) {
             return Err(Error::InvalidSheetName);
         }
+        self.check_language(language)?;
+        let sheet = sheet.to_ascii_lowercase();
+        Ok(self
+            .pages
+            .iter()
+            .map(move |page| page_path(&sheet, *page, language)))
+    }
+
+    pub(super) fn check_language(&self, language: Language) -> Result<()> {
         if !(self.languages.contains(&language)
             || self.languages.is_empty() && language == Language::None)
         {
             return Err(Error::LanguageUnavailable(language));
         }
-        let sheet = sheet.to_ascii_lowercase();
-        Ok(self
-            .pages
-            .iter()
-            .map(move |page| format!("exd/{sheet}_{}{}.exd", page.start_id, language.suffix())))
+        Ok(())
     }
+}
+
+pub(super) fn valid_sheet_name(sheet: &str) -> bool {
+    sheet.split('/').all(|part| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    })
+}
+
+pub(super) fn page_path(sheet: &str, page: Page, language: Language) -> String {
+    format!("exd/{sheet}_{}{}.exd", page.start_id, language.suffix())
 }

@@ -541,6 +541,7 @@ fn float_bits_are_not_silently_normalized() {
 
 #[test]
 fn extracted_sheet_header_drives_all_page_paths_and_row_decoding() {
+    use icexiv_data::excel::{AccessError, Excel};
     use icexiv_data::sqpack::{PackSource, ReadAt, SqPack};
     use std::collections::HashMap;
     use std::future::Future;
@@ -577,8 +578,12 @@ fn extracted_sheet_header_drives_all_page_paths_and_row_decoding() {
     }
     let resources = [
         (
+            "exd/root.exl",
+            b"EXLT,2\r\nFixture,7\r\nQuest/Example_001,-1\r\n".to_vec(),
+        ),
+        (
             "exd/fixture.exh",
-            exh(4, 1, &[(7, 0)], &[(0, 2), (10, 1)], &[2]),
+            exh(4, 1, &[(7, 0)], &[(0, 3), (10, 1)], &[2]),
         ),
         (
             "exd/fixture_0_en.exd",
@@ -588,6 +593,9 @@ fn extracted_sheet_header_drives_all_page_paths_and_row_decoding() {
             "exd/fixture_10_en.exd",
             exd(&[(10, 1, &30u32.to_be_bytes())]),
         ),
+        ("exd/missing.exh", exh(0, 1, &[], &[(0, 1)], &[])),
+        ("exd/invalid.exh", exh(0, 2, &[], &[(0, 1)], &[])),
+        ("exd/invalid_0.exd", exd(&[(1, 0, b"")])),
     ];
     let mut index = container(2);
     index[0x404..0x408].copy_from_slice(&1u32.to_le_bytes());
@@ -639,6 +647,131 @@ fn extracted_sheet_header_drives_all_page_paths_and_row_decoding() {
             }
         }
         assert_eq!(values, [(0, 10), (1, 20), (10, 30)]);
+
+        let catalog = sqpack.sheet_catalog().await.unwrap();
+        assert_eq!(catalog.version, 2);
+        assert_eq!(catalog.entries()[0].id, 7);
+        assert_eq!(catalog.entries()[1].name, "Quest/Example_001");
+        assert_eq!(catalog.entries()[1].id, -1);
+        let sheet = sqpack.open_sheet(&catalog.entries()[0].name).await.unwrap();
+        assert_eq!(sheet.name(), "fixture");
+        assert_eq!(sheet.header_path(), "exd/fixture.exh");
+        assert_eq!(sheet.header_bytes(), bytes);
+        let lang = Language::English;
+        assert_eq!(
+            sheet.page_paths(lang).unwrap().collect::<Vec<_>>(),
+            ["exd/fixture_0_en.exd", "exd/fixture_10_en.exd"]
+        );
+        assert!(sheet.read_page_for_row(lang, 5).await.unwrap().is_none());
+        let page = sheet.read_page_for_row(lang, 2).await.unwrap().unwrap();
+        assert_eq!(page.path(), "exd/fixture_0_en.exd");
+        assert_eq!(page.info().start_id, 0);
+        assert!(page.exd().row(2).unwrap().is_none());
+        assert!(matches!(
+            sheet.read_page(lang, 1).await,
+            Err(AccessError::UnknownPage(1))
+        ));
+        assert!(matches!(
+            sheet.read_page_for_row(Language::None, 5).await,
+            Err(AccessError::Excel(Error::LanguageUnavailable(
+                Language::None
+            )))
+        ));
+        assert!(matches!(
+            sqpack.open_sheet("../fixture").await,
+            Err(AccessError::Excel(Error::InvalidSheetName))
+        ));
+
+        let missing = sqpack.open_sheet("missing").await.unwrap();
+        let mut missing_pages = missing.pages(Language::None).unwrap();
+        // Creating a cursor performs no page I/O. Repeated failures do not
+        // silently advance past a declared resource.
+        for _ in 0..2 {
+            assert!(matches!(
+                missing_pages.next().await,
+                Err(AccessError::Read {
+                    path,
+                    error: icexiv_data::sqpack::Error::MissingResource(_),
+                }) if path == "exd/missing_0.exd"
+            ));
+        }
+        assert!(matches!(
+            missing.read_page_for_row(Language::None, 0).await,
+            Err(AccessError::Read {
+                error: icexiv_data::sqpack::Error::MissingResource(_),
+                ..
+            })
+        ));
+        let invalid = sqpack.open_sheet("invalid").await.unwrap();
+        assert!(matches!(
+            invalid.read_page(Language::None, 0).await,
+            Err(AccessError::Decode {
+                error: Error::InvalidData("EXD parent row outside EXH page range"),
+                ..
+            })
+        ));
+
+        use icexiv_data::excel::schema::{Field, Schema};
+        let schema = Schema::new(
+            [(
+                "value".to_owned(),
+                Field {
+                    column: 0,
+                    data_type: ColumnType::UInt32,
+                },
+            )]
+            .into(),
+        );
+        let column = schema.bind(sheet.header()).unwrap().index("value").unwrap();
+        assert!(matches!(
+            sheet.pages(Language::None),
+            Err(Error::LanguageUnavailable(Language::None))
+        ));
+        let mut pages = sheet.pages(lang).unwrap();
+        let mut seen = Vec::new();
+        let mut paths = Vec::new();
+        while let Some(page) = pages.next().await.unwrap() {
+            paths.push(page.path().to_owned());
+            for row in page.rows() {
+                std::future::ready(()).await;
+                let Value::UInt32(value) = row.field(column).unwrap() else {
+                    panic!("expected UInt32");
+                };
+                seen.push((row.id(), value));
+            }
+        }
+        assert!(pages.next().await.unwrap().is_none());
+        assert_eq!(paths, ["exd/fixture_0_en.exd", "exd/fixture_10_en.exd"]);
+        assert_eq!(seen, values);
+
+        let mut pages = sheet.pages(lang).unwrap();
+        let first = pages.next().await.unwrap().unwrap();
+        let second = pages.next().await.unwrap().unwrap();
+        assert_eq!(first.rows().count(), 2);
+        assert_eq!(second.rows().count(), 1);
+
+        seen.clear();
+        sheet
+            .visit_rows(lang, |row| {
+                let Value::UInt32(value) = row.field(column)? else {
+                    panic!("expected UInt32");
+                };
+                seen.push((row.id(), value));
+                Ok::<_, AccessError<&str>>(())
+            })
+            .await
+            .unwrap();
+        assert_eq!(seen, values);
+
+        let mut called = 0;
+        let error = sheet
+            .visit_rows(lang, |_| {
+                called += 1;
+                Err(AccessError::UnknownPage(100))
+            })
+            .await;
+        assert!(matches!(error, Err(AccessError::UnknownPage(100))));
+        assert_eq!(called, 1);
     };
     // This fixture backend is immediately ready; no runtime, server or game data.
     let mut future = std::pin::pin!(future);
@@ -648,4 +781,59 @@ fn extracted_sheet_header_drives_all_page_paths_and_row_decoding() {
             .poll(&mut Context::from_waker(Waker::noop())),
         Poll::Ready(())
     ));
+}
+
+#[test]
+fn schema_binds_partial_maps_and_checks_exact_types() {
+    use icexiv_data::excel::schema::{Error as SchemaError, Field, Schema};
+    let header = header(2, 1, &[(0x19, 0), (0x1a, 0), (3, 1)]);
+    let make =
+        |column, data_type| Schema::new([("flag".to_owned(), Field { column, data_type })].into());
+    let schema = make(1, ColumnType::PackedBool(1));
+    let bound = schema.bind(&header).unwrap();
+    assert_eq!(bound.index("flag"), Ok(1));
+    assert_eq!(
+        bound.index("Flag"),
+        Err(SchemaError::UnknownField("Flag".into()))
+    );
+    assert!(matches!(
+        make(1, ColumnType::PackedBool(0)).bind(&header),
+        Err(SchemaError::TypeMismatch {
+            expected: ColumnType::PackedBool(0),
+            actual: ColumnType::PackedBool(1),
+            ..
+        })
+    ));
+    assert!(matches!(
+        make(3, ColumnType::UInt8).bind(&header),
+        Err(SchemaError::ColumnOutOfBounds {
+            index: 3,
+            count: 3,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn catalog_rejects_malformed_entries() {
+    use icexiv_data::excel::Catalog;
+    for bytes in [
+        b"".as_slice(),
+        b"Other,2\nItem,1\n",
+        b"EXLT,x\n",
+        b"EXLT,2\nItem\n",
+        b"EXLT,2\nItem,no-id\n",
+        b"EXLT,2\n../Item,1\n",
+        b"EXLT,2\nQuest//Item,1\n",
+        b"EXLT,2\nItem,1\nitem,2\n",
+        b"EXLT,2\n\xff,1\n",
+    ] {
+        assert!(Catalog::parse(bytes).is_err());
+    }
+    assert!(
+        Catalog::parse(b"\xef\xbb\xbfEXLT,2\n")
+            .unwrap()
+            .entries()
+            .is_empty()
+    );
 }

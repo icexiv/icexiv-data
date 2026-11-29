@@ -36,6 +36,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use icexiv_data::excel::Excel;
     use icexiv_data::sqpack::{SqPack, local::Local};
     use std::collections::{BTreeMap, BTreeSet};
     use std::io::{self, Write};
@@ -89,56 +90,6 @@ mod native {
         }
     }
 
-    // EXL text handling is local to this example, not part of the binary parsers.
-    fn sheet_names(bytes: &[u8]) -> io::Result<Vec<String>> {
-        let invalid = |message| io::Error::new(io::ErrorKind::InvalidData, message);
-        let text = std::str::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
-        let mut lines = text.trim_start_matches('\u{feff}').lines();
-        let header = lines.next().ok_or_else(|| invalid("empty EXL".into()))?;
-        let (magic, version) = header
-            .split_once(',')
-            .ok_or_else(|| invalid("invalid EXL header".into()))?;
-        if magic != "EXLT" || version.parse::<u32>().is_err() {
-            return Err(invalid("invalid EXL header".into()));
-        }
-
-        let mut names = Vec::new();
-        let mut seen = BTreeSet::new();
-        for (index, line) in lines.enumerate() {
-            if line.is_empty() {
-                continue;
-            }
-            let (name, id) = line
-                .split_once(',')
-                .ok_or_else(|| invalid(format!("EXL line {}: expected name,id", index + 2)))?;
-            if id.parse::<i32>().is_err()
-                || !name.split('/').all(|part| {
-                    !part.is_empty()
-                        && part != "."
-                        && part != ".."
-                        && part
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-                })
-                // Bound the depth of the example's recursive tree writer.
-                || name.split('/').count() > 64
-            {
-                return Err(invalid(format!(
-                    "EXL line {}: invalid sheet entry",
-                    index + 2
-                )));
-            }
-            if !seen.insert(name.to_ascii_lowercase()) {
-                return Err(invalid(format!(
-                    "EXL line {}: duplicate sheet {name}",
-                    index + 2
-                )));
-            }
-            names.push(name.to_owned());
-        }
-        Ok(names)
-    }
-
     pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.len() == 1 && args[0] == "--help" {
@@ -151,11 +102,14 @@ mod native {
 
         let source = Local::new(Path::new(&args[0])).await?;
         let sqpack = SqPack::new(source);
-        let bytes = sqpack.read("exd/root.exl").await?;
-        let names = sheet_names(&bytes)?;
+        let catalog = sqpack.sheet_catalog().await?;
         let mut tree = Tree::default();
-        for name in names {
-            tree.insert(&name);
+        for entry in catalog.entries() {
+            // Bound the depth of the recursive tree writer.
+            if entry.name.split('/').count() > 64 {
+                return Err(format!("sheet path too deep: {}", entry.name).into());
+            }
+            tree.insert(&entry.name);
         }
 
         let mut stdout = io::stdout().lock();
@@ -168,32 +122,6 @@ mod native {
     #[cfg(test)]
     mod tests {
         use super::*;
-
-        #[test]
-        fn exl_preserves_paths_numeric_suffixes_and_unassigned_ids() {
-            assert_eq!(
-                sheet_names(b"EXLT,2\r\nItem,1\r\nQuest/Example_001,-1\r\n\r\n").unwrap(),
-                ["Item", "Quest/Example_001"]
-            );
-            assert_eq!(sheet_names(b"EXLT,2\n").unwrap(), Vec::<String>::new());
-        }
-
-        #[test]
-        fn malformed_exl_is_not_silently_treated_as_an_empty_list() {
-            for bytes in [
-                b"".as_slice(),
-                b"Other,2\nItem,1\n",
-                b"EXLT,x\n",
-                b"EXLT,2\nItem\n",
-                b"EXLT,2\nItem,no-id\n",
-                b"EXLT,2\n../Item,1\n",
-                b"EXLT,2\nQuest//Item,1\n",
-                b"EXLT,2\nItem,1\nitem,2\n",
-                b"EXLT,2\n\xff,1\n",
-            ] {
-                assert!(sheet_names(bytes).is_err());
-            }
-        }
 
         #[test]
         fn tree_groups_sheet_names_without_stripping_numeric_suffixes() {

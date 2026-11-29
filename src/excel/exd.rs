@@ -1,10 +1,11 @@
 //! Borrowed EXD pages, typed fields and compound (parent/subrow) IDs.
 
 use super::{
-    ColumnType, Error, Exh, Limits, Result, Variant, read, reserve, slice, sort_work, spend,
+    ColumnType, Error, Exh, Limits, Page, Result, Variant, read, reserve, slice, sort_work, spend,
     table_end,
 };
 use binrw::{BinRead, Endian};
+use std::borrow::Cow;
 
 #[derive(BinRead)]
 #[br(big, magic = b"EXDF")]
@@ -30,6 +31,7 @@ struct RowHeaderRaw {
     subrows: u16,
 }
 
+#[derive(Clone)]
 struct RowIndex {
     id: u32,
     offset: usize,
@@ -42,7 +44,7 @@ struct RowIndex {
 pub struct Exd<'data, 'header> {
     bytes: &'data [u8],
     header: &'header Exh,
-    index: Vec<RowIndex>,
+    index: Cow<'data, [RowIndex]>,
     row_count: usize,
     max_string_bytes: usize,
 }
@@ -166,9 +168,25 @@ impl<'data, 'header> Exd<'data, 'header> {
         Ok(Self {
             bytes,
             header,
-            index,
+            index: Cow::Owned(index),
             row_count,
             max_string_bytes: limits.max_string_bytes,
+        })
+    }
+
+    pub(super) fn into_page_data(self, page: Page) -> Result<PageData> {
+        // Check parent keys, including parents with no subrows.
+        if [self.index.first(), self.index.last()]
+            .into_iter()
+            .flatten()
+            .any(|row| !page.contains(row.id))
+        {
+            return Err(Error::InvalidData("EXD parent row outside EXH page range"));
+        }
+        Ok(PageData {
+            index: self.index.into_owned(),
+            row_count: self.row_count,
+            max_string_bytes: self.max_string_bytes,
         })
     }
 
@@ -185,9 +203,7 @@ impl<'data, 'header> Exd<'data, 'header> {
 
     /// Iterate in ascending parent ID order, retaining physical subrow order.
     pub fn rows(&self) -> impl Iterator<Item = Row<'data, 'header>> + '_ {
-        self.index
-            .iter()
-            .flat_map(move |row| (0..usize::from(row.subrows)).map(move |i| self.make_row(row, i)))
+        indexed_rows(&self.index, self.bytes, self.header, self.max_string_bytes)
     }
 
     /// Lookup an ordinary row. A subrow sheet requires `subrow` instead.
@@ -218,30 +234,88 @@ impl<'data, 'header> Exd<'data, 'header> {
     }
 
     fn make_row(&self, row: &RowIndex, position: usize) -> Row<'data, 'header> {
-        // All arithmetic/slices below are bounded by parse's checked fixed area;
-        // callers pass only positions in 0..subrows. Borrowed bytes are immutable.
-        let fixed = usize::from(self.header.fixed_row_size());
-        let payload_start = row.offset + 6;
-        let (start, pool_start, subrow_id) = match self.header.variant() {
-            Variant::Default => (payload_start, payload_start + fixed, None),
-            Variant::Subrows => {
-                let stride = fixed + 2;
-                let key = payload_start + position * stride;
-                let id = u16::from_be_bytes([self.bytes[key], self.bytes[key + 1]]);
-                (
-                    key + 2,
-                    payload_start + usize::from(row.subrows) * stride,
-                    Some(id),
-                )
-            }
-        };
-        let end = start + fixed;
-        Row {
-            id: row.id,
-            subrow_id,
-            header: self.header,
-            fixed: &self.bytes[start..end],
-            strings: &self.bytes[pool_start..row.end],
+        make_row(
+            self.bytes,
+            self.header,
+            self.max_string_bytes,
+            row,
+            position,
+        )
+    }
+}
+
+fn indexed_rows<'data, 'header>(
+    index: &[RowIndex],
+    bytes: &'data [u8],
+    header: &'header Exh,
+    max_string_bytes: usize,
+) -> impl Iterator<Item = Row<'data, 'header>> {
+    index.iter().flat_map(move |row| {
+        (0..usize::from(row.subrows))
+            .map(move |i| make_row(bytes, header, max_string_bytes, row, i))
+    })
+}
+
+fn make_row<'data, 'header>(
+    bytes: &'data [u8],
+    header: &'header Exh,
+    max_string_bytes: usize,
+    row: &RowIndex,
+    position: usize,
+) -> Row<'data, 'header> {
+    // All arithmetic/slices below are bounded by parse's checked fixed area;
+    // callers pass only positions in 0..subrows. Borrowed bytes are immutable.
+    let fixed = usize::from(header.fixed_row_size());
+    let payload_start = row.offset + 6;
+    let (start, pool_start, subrow_id) = match header.variant() {
+        Variant::Default => (payload_start, payload_start + fixed, None),
+        Variant::Subrows => {
+            let stride = fixed + 2;
+            let key = payload_start + position * stride;
+            let id = u16::from_be_bytes([bytes[key], bytes[key + 1]]);
+            (
+                key + 2,
+                payload_start + usize::from(row.subrows) * stride,
+                Some(id),
+            )
+        }
+    };
+    let end = start + fixed;
+    Row {
+        id: row.id,
+        subrow_id,
+        header,
+        fixed: &bytes[start..end],
+        strings: &bytes[pool_start..row.end],
+        max_string_bytes,
+    }
+}
+
+pub(super) struct PageData {
+    index: Vec<RowIndex>,
+    row_count: usize,
+    max_string_bytes: usize,
+}
+
+impl PageData {
+    pub(super) fn rows<'data, 'header>(
+        &'data self,
+        bytes: &'data [u8],
+        header: &'header Exh,
+    ) -> impl Iterator<Item = Row<'data, 'header>> + use<'data, 'header> {
+        indexed_rows(&self.index, bytes, header, self.max_string_bytes)
+    }
+
+    pub(super) fn view<'data, 'header>(
+        &'data self,
+        bytes: &'data [u8],
+        header: &'header Exh,
+    ) -> Exd<'data, 'header> {
+        Exd {
+            bytes,
+            header,
+            index: Cow::Borrowed(&self.index),
+            row_count: self.row_count,
             max_string_bytes: self.max_string_bytes,
         }
     }
