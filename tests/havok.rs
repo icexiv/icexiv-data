@@ -375,3 +375,20 @@ fn long_schema_names_consume_work_and_recursion_has_a_hard_ceiling() {
         Err(Error::BudgetExceeded(_))
     ));
 }
+
+#[test]
+fn sklb_v1301_container_uses_48_byte_header_and_u32_offsets() {
+    let mut b = b"blks1031".to_vec();
+    b.extend_from_slice(&48u32.to_le_bytes());
+    b.extend_from_slice(&56u32.to_le_bytes());
+    b.resize(48, 0);
+    b.extend_from_slice(b"hpla\x01\x00\x00\x00");
+    b.extend_from_slice(&tagfile([-1, 0], false));
+    let f = Sklb::parse(&b).unwrap();
+    assert_eq!(f.version, icexiv_data::sklb::Version::V1301);
+    assert_eq!(f.raw_header.len(), 48);
+    assert_eq!(f.auxiliary, b"hpla\x01\x00\x00\x00");
+    let skeletons = f.skeletons(4096).unwrap();
+    assert_eq!(skeletons.len(), 1);
+    assert_eq!(skeletons[0].bones.len(), 2);
+}
