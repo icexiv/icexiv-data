@@ -27,7 +27,7 @@
     {"name":"AMB","status":"partial","route":"amb/","summary":"版本 1 variant 1 的组目录、三通道九槽系数与相位查询。","limit":"不选天气或时间，不评价球谐，不做颜色空间转换；其他版本与 variant 需样本。"}
   ]},
   {"title":"骨架与动画","items":[
-    {"name":"SKLB / Havok","status":"ready","route":"sklb/","summary":"骨名、父索引与本地 rest TRS。","limit":"SKLB 1200/1300、tagfile v3。其他版本不支持；辅助区语义不完整。"},
+    {"name":"SKLB / Havok","status":"ready","route":"sklb/","summary":"骨名、父索引与本地 rest TRS。","limit":"SKLB 1110/1200/1300/1301、tagfile v3。其他版本不支持；辅助区语义不完整。"},
     {"name":"PBD / EPBD","status":"partial","route":"pbd/","summary":"种族关系、骨矩阵、祖先路径与仿射数学。","limit":"矩阵可读，不等于完整变形规则已确认；source/target/bind 空间与 EPBD 选择规则缺证据。"},
     {"name":"CMP","status":"ready","route":"cmp/","summary":"外观色区、体型范围与百分比插值。","limit":"限八种族 human.cmp 布局；不计算姿态或 NPC 回退。"},
     {"name":"PAP","status":"partial","route":"pap/","summary":"动画 binding、轨道映射、spline 采样与骨架空间挂点。","limit":"Win32 0x00020001，transform spline 毫秒采样；不支持 float tracks，不组合 blendHint。"},

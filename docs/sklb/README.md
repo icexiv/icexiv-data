@@ -4,7 +4,7 @@
 
 SKLB 是 FFXIV 模型骨架资源的容器，保存辅助区与内嵌 Havok 对象图。
 人型、武器、monster 和 demihuman 的骨名、父子索引和局部参考姿态位于 Havok
-的 `hkaSkeleton` 中。以下描述 Win32 的 1200、1300 布局，整数为小端。
+的 `hkaSkeleton` 中。以下描述 Win32 的 1110、1200、1300 和 1301 布局，整数为小端。
 
 ## 文件组织
 
@@ -19,29 +19,29 @@ flowchart TB
 """#)
 
 文件签名字节为 `62 6c 6b 73`（`blks`），版本字节反向表示四位版本文本：
-`0021` 为 1200，`0031` 为 1300。段偏移均为文件绝对字节偏移。
+`0111` 为 1110，`0021` 为 1200，`0031` 为 1300，`1031` 为 1301。段偏移均为文件绝对字节偏移。
 
-### 1200 文件头
+### 1110、1200 文件头
 
 长度 46 字节。位置以 bit 为单位，原点为文件起点：
 
 #pele.diagram(r#"""
 packet
 0-31: "Magic: blks"
-32-63: "Version bytes: 0021"
+32-63: "Version bytes: 0111 or 0021"
 64-79: "Auxiliary file offset: u16"
 80-95: "Havok file offset: u16"
 96-367: "Unassigned header bytes"
 """#)
 
-### 1300 文件头
+### 1300、1301 文件头
 
 长度 48 字节。位置以 bit 为单位，原点为文件起点：
 
 #pele.diagram(r#"""
 packet
 0-31: "Magic: blks"
-32-63: "Version bytes: 0031"
+32-63: "Version bytes: 0031 or 1031"
 64-95: "Auxiliary file offset: u32"
 96-127: "Havok file offset: u32"
 128-383: "Unassigned header bytes"

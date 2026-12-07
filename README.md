@@ -185,7 +185,7 @@ Large borrowed animation byte arrays may require an explicit `max_array_length`
 in `Pap::parse_with_limits`; the default 1,000,000-element budget is not raised
 automatically. Allocation, value, spline-control and sampling budgets still apply.
 
-`sklb::Sklb` reads Win32 1200/1300 containers and parses the complete embedded
+`sklb::Sklb` reads Win32 1110/1200/1300/1301 containers and parses the complete embedded
 Havok binary v3 object graph. `skeletons(output_byte_budget)` decodes every
 remembered hkaSkeleton v3 with checked parent forests, raw names and local rest
 translation/quaternion/scale lanes. Quaternion order is xyzw; all twelve lanes
