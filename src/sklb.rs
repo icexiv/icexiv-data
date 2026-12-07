@@ -1,4 +1,4 @@
-//! Win32 SKLB 1200/1300/1301 containers and embedded Havok binary tagfile v3.
+//! Win32 SKLB 1110/1200/1300/1301 containers and embedded Havok binary tagfile v3.
 //!
 //! The 46/48-byte header, auxiliary section and unassigned bytes are retained;
 //! the embedded graph is fully parsed with explicit input/allocation/work limits.
@@ -44,6 +44,7 @@ pub struct Sklb<'a> {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Version {
+    V1110,
     V1200,
     V1300,
     V1301,
@@ -76,8 +77,12 @@ impl<'a> Sklb<'a> {
                 usize::try_from(u32_at(bytes, 12)?)
                     .map_err(|_| Error::InvalidData("tagfile offset overflow"))?,
             ),
-            b"0021" => (
-                Version::V1200,
+            b"0111" | b"0021" => (
+                if &version == b"0111" {
+                    Version::V1110
+                } else {
+                    Version::V1200
+                },
                 46,
                 usize::from(u16_at(bytes, 8)?),
                 usize::from(u16_at(bytes, 10)?),

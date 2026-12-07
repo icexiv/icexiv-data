@@ -340,6 +340,17 @@ fn short_container_and_animation_container_selection() {
         f.tagfile.animation_skeleton_ids(0),
         Err(Error::BudgetExceeded(_))
     ));
+    b[..8].copy_from_slice(b"blks0111");
+    let legacy = Sklb::parse(&b).unwrap();
+    assert_eq!(legacy.version, icexiv_data::sklb::Version::V1110);
+    assert_eq!(legacy.raw_header.len(), 46);
+    assert_eq!(legacy.tagfile_offset, 54);
+    assert_eq!(legacy.tagfile.animation_skeleton_ids(1024).unwrap(), [1]);
+    assert!(Sklb::parse(&b[..45]).is_err());
+    b[10..12].copy_from_slice(&45u16.to_le_bytes());
+    assert!(Sklb::parse(&b).is_err());
+    b[10..12].copy_from_slice(&55u16.to_le_bytes());
+    assert!(Sklb::parse(&b).is_err());
     let at = h.len() - 2;
     h[at] = 4;
     let g = Tagfile::parse(&h).unwrap();
