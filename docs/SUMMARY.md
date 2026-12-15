@@ -1,3 +1,5 @@
+#import "notist/ssg/book": Collapsed
+
 # IceXIV Data
 
 [Home](README.md)
@@ -49,7 +51,7 @@
 
 - [渲染需求覆盖](requirements-coverage.md)
 - [动作与特效的数据链](motion-effects.md)
-- @(collapsed: true)[来源与证据](provenance/README.md)
+- @Collapsed[来源与证据](provenance/README.md)
   - [Legacy 解析能力对照](provenance/legacy-coverage.md)
   - [实资源变异安全验证](provenance/input-safety.md)
   - [IMC 证据](provenance/imc.md)

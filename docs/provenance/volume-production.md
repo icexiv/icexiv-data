@@ -1,4 +1,4 @@
-#import "../_components/pele/lib.not" as pele;
+#import "pele" as pele;
 
 # 天空作者输入、切片排列与采样坐标证据
 

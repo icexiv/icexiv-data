@@ -1,4 +1,4 @@
-#import "../_components/pele/lib.not" as pele;
+#import "pele" as pele;
 
 # PBD 骨骼变形数据
 

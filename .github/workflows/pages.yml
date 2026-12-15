@@ -20,8 +20,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/notist
+          key: notist-cache-${{ runner.os }}-${{ hashFiles('Notist.lock') }}
+          restore-keys: |
+            notist-cache-${{ runner.os }}-
+      - name: Fetch Notist dependencies
+        run: nix develop --no-update-lock-file --max-jobs 1 --cores 2 -c notist fetch
       - name: Build documentation
-        run: nix develop --no-update-lock-file --max-jobs 1 --cores 2 -c notist build
+        run: nix develop --no-update-lock-file --max-jobs 1 --cores 2 -c notist build --offline
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

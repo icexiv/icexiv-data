@@ -1,6 +1,10 @@
 [package]
 name = "icexiv-data"
 
+[dependencies]
+pele = { git = "https://github.com/AzurIce/notist-components", subdir = "pele" }
+typst = { git = "https://github.com/AzurIce/notist-components", subdir = "typst" }
+
 [site]
 title = "IceXIV Data"
 content = "docs"
@@ -8,7 +12,12 @@ theme = "builtins.book"
 directory_urls = true
 copy_content_assets = false
 exclude = ["**/AGENTS.md"]
-math_component = "docs/_components/typst/math"
 
 [site.extensions.builtins.book]
 select = true
+
+[[extensions]]
+kind = "replace"
+imports = { typst = "typst" }
+from = "notist.math"
+to = "typst.math"
