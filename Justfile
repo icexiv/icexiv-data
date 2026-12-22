@@ -24,10 +24,10 @@ build:
     cargo build --release --locked --lib
 
 book:
-    notist build
+    notist ssg build
 
 book-serve:
-    notist serve
+    notist ssg serve
 
 check-all: check test check-wasm
 

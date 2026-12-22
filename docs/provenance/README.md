@@ -64,7 +64,7 @@
 `nix develop -c just check-all` 检查原生 feature 组合、回归与 WASM 编译，
 覆盖 IMC、type-3/4、MDL、MTRL/SHPK、STM、TEX 多图像/浮点、EQDP/EQP、
 CMP、PBD/EPBD 和 SKLB/Havok 等实现。文档构建使用
-`nix develop -c notist build`，补丁空白检查使用 `git diff --check`。
+`nix develop -c notist ssg build`，补丁空白检查使用 `git diff --check`。
 真实资源验证以各格式记录列出的命令、样本哈希和比较范围为准，不由编译检查替代。
 
 ## 资源回归入口

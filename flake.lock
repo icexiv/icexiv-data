@@ -65,11 +65,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797308264,
-        "narHash": "sha256-fMiuL/NmhOMVEBqvaGdYy52RldqeXgRNqMtLimWr9E0=",
+        "lastModified": 1797919569,
+        "narHash": "sha256-cI+tSE9tt6lZ/tXuLeMLbnjhYFpJw9vijMiR3t05XJk=",
         "owner": "AzurIce",
         "repo": "notist",
-        "rev": "e4f3e51d5abe9eebce6398c7aedc06ac00e7a2ca",
+        "rev": "f700d1c4af8908ad54d97dfd9c16003f41a877db",
         "type": "github"
       },
       "original": {
@@ -94,11 +94,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793610678,
-        "narHash": "sha256-5V08BokWHSUU962Kcr/uSTWyy+1NqB7pjuyqjqXTqQU=",
+        "lastModified": 1797842411,
+        "narHash": "sha256-8nGcDiriZBI7ROvf+UuLGXMeDtNvRxAADfAHt90TKMo=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "6b29b8e8d3cc8ebda9342fbbcc7ac06eff58e2fb",
+        "rev": "eb3ba250edb172dd250eb0665c8e46b39f6a7e8d",
         "type": "github"
       },
       "original": {

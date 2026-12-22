@@ -66,5 +66,5 @@
   byte order separately. For numeric bitfields, make low/high bit numbering and
   its distinction from byte order explicit.
 - Keep diagrams consistent with field tables and size calculations. Validate
-  documentation changes with `nix develop -c notist build`; do not start a server
+  documentation changes with `nix develop -c notist ssg build`; do not start a server
   merely to check documentation.

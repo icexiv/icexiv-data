@@ -14,7 +14,7 @@ JSON 文本以 textContent 输出，不解释 HTML。数据变化和组件重连
 构建书籍后执行浏览器回归：
 
 ```sh
-nix develop -c notist build
+nix develop -c notist ssg build
 node docs/_components/support/tests/browser.cjs
 ```
 

@@ -444,7 +444,7 @@ nix develop
 just check-all
 ```
 
-Build the documentation with `notist build`.
+Build the documentation with `notist ssg build`.
 
 ## Acknowledgements
 

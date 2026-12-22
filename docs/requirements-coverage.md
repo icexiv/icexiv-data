@@ -319,7 +319,7 @@ shader像素效果不由这些数值回归代表。
 - 安装来源：用户授权的只读 `~/Games/ffxiv/game`，Win32 SqPack。
 - `ffxivgame.ver`：`2026.10.06.0000.0000`。版本文本本身不证明所有包版本一致。
 - 不覆盖所有历史平台或版本。每项验证需列出实际样本与覆盖的变体。
-- 基础检查：`just check-all`（包括 WASM），文档：`nix develop -c notist build`。
+- 基础检查：`just check-all`（包括 WASM），文档：`nix develop -c notist ssg build`。
 - 固定实资源联跑：`tools/verify_render_resources.py`，命令与报告规则见[回归入口](provenance/README.md#资源回归入口)；通过回归不等于消除本表缺口，已知错误复现单独分类。
 - 不启动游戏、不附加进程、不运行服务器/GPU 测试、不修改安装。
 - EST、GPU 渲染、角色装配、VFX 模拟、应用集成排除在此验收范围外。TMB 动作命令与挂点另见[动作与特效的数据链](motion-effects.md)。
