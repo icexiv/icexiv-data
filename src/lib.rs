@@ -19,6 +19,7 @@ pub mod pbd;
 pub mod sgb;
 pub mod shpk;
 pub mod sklb;
+pub mod spm;
 pub mod sqpack;
 pub mod stm;
 pub mod tex;
