@@ -586,3 +586,46 @@ fn raw_bc_mip_chain_exposes_block_metadata_and_zero_copy_payloads() {
     assert_eq!(Format::B8G8R8A8.row_pitch(7).unwrap(), 28);
     assert_eq!(Format::B8G8R8A8.surface_size(7, 3).unwrap(), 84);
 }
+
+#[test]
+fn raw_bc1_2d_array_extracts_zero_copy_layer_slices_including_sub_block_tails() {
+    let layers = 3usize;
+    let dims = [(8u16, 8u16), (4, 4), (2, 2), (1, 1)];
+    let block_bytes = Format::Bc1.block_bytes();
+    let payloads: Vec<Vec<u8>> = dims
+        .iter()
+        .enumerate()
+        .map(|(mip_idx, &(w, h))| {
+            let plane = Format::Bc1.surface_size(w.into(), h.into()).unwrap();
+            let mut buf = Vec::with_capacity(plane * layers);
+            for layer in 0..layers {
+                buf.extend(std::iter::repeat_n(((mip_idx as u8) << 4) | (layer as u8), plane));
+            }
+            buf
+        })
+        .collect();
+    let bytes = texture(0x1000_0000, Format::Bc1, [8, 8, 1], layers as u8, &payloads);
+    let tex = Tex::parse(&bytes).unwrap();
+    assert_eq!(tex.layout(), Layout::D2Array);
+    assert_eq!(tex.mip_count(), dims.len());
+    let expected_planes = [4 * block_bytes, block_bytes, block_bytes, block_bytes];
+    for (mip_idx, (mip, (&(w, h), plane_sz))) in tex
+        .mips()
+        .zip(dims.iter().zip(expected_planes))
+        .enumerate()
+    {
+        assert_eq!((mip.width(), mip.height()), (w, h));
+        assert_eq!(mip.layer_count(), layers);
+        assert_eq!(mip.plane_size(), plane_sz);
+        for layer in 0..layers {
+            let surf = mip.image(layer, 0, 0).unwrap();
+            assert_eq!(surf.data().len(), plane_sz);
+            assert!(surf.data().iter().all(|&b| b == (((mip_idx as u8) << 4) | (layer as u8))));
+            assert_eq!(
+                surf.data().as_ptr(),
+                mip.data()[layer * plane_sz..].as_ptr()
+            );
+        }
+        assert!(mip.image(layers, 0, 0).is_err());
+    }
+}
