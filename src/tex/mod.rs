@@ -204,24 +204,64 @@ impl Format {
         })
     }
 
-    fn stored_size(self, width: usize, height: usize) -> Result<usize> {
-        let (columns, rows, unit) = match self {
-            Self::L8 | Self::A8 => (width, height, 1),
-            Self::B4G4R4A4 | Self::B5G5R5A1 | Self::R16F => (width, height, 2),
-            Self::B8G8R8A8 | Self::B8G8R8X8 | Self::R32F | Self::R16G16F | Self::R11G11B10F => {
-                (width, height, 4)
-            }
-            Self::R32G32F | Self::R16G16B16A16F => (width, height, 8),
-            Self::R32G32B32A32F => (width, height, 16),
-            Self::Bc1 | Self::Bc4 => (width.div_ceil(4), height.div_ceil(4), 8),
-            Self::Bc2 | Self::Bc3 | Self::Bc5 | Self::Bc6hSf16 | Self::Bc7 => {
-                (width.div_ceil(4), height.div_ceil(4), 16)
-            }
-        };
-        columns
-            .checked_mul(rows)
-            .and_then(|size| size.checked_mul(unit))
+    /// Returns `true` for 4x4 block-compressed texture formats.
+    pub const fn is_block_compressed(self) -> bool {
+        matches!(
+            self,
+            Self::Bc1
+                | Self::Bc2
+                | Self::Bc3
+                | Self::Bc4
+                | Self::Bc5
+                | Self::Bc6hSf16
+                | Self::Bc7
+        )
+    }
+
+    /// Texel dimensions `(width, height)` of one encoded unit (block or pixel).
+    pub const fn block_dimensions(self) -> (usize, usize) {
+        if self.is_block_compressed() {
+            (4, 4)
+        } else {
+            (1, 1)
+        }
+    }
+
+    /// Encoded byte size of one block (for BC formats) or one pixel (for uncompressed formats).
+    pub const fn block_bytes(self) -> usize {
+        match self {
+            Self::L8 | Self::A8 => 1,
+            Self::B4G4R4A4 | Self::B5G5R5A1 | Self::R16F => 2,
+            Self::B8G8R8A8 | Self::B8G8R8X8 | Self::R32F | Self::R16G16F | Self::R11G11B10F => 4,
+            Self::R32G32F | Self::R16G16B16A16F | Self::Bc1 | Self::Bc4 => 8,
+            Self::R32G32B32A32F
+            | Self::Bc2
+            | Self::Bc3
+            | Self::Bc5
+            | Self::Bc6hSf16
+            | Self::Bc7 => 16,
+        }
+    }
+
+    /// Tightly packed byte stride of one pixel row (uncompressed) or one block row (BC).
+    pub fn row_pitch(self, width: usize) -> Result<usize> {
+        let (block_w, _) = self.block_dimensions();
+        width
+            .div_ceil(block_w)
+            .checked_mul(self.block_bytes())
+            .ok_or(Error::InvalidData("mip row pitch overflow"))
+    }
+
+    /// Tightly packed encoded byte size of one 2D image surface.
+    pub fn surface_size(self, width: usize, height: usize) -> Result<usize> {
+        let (_, block_h) = self.block_dimensions();
+        self.row_pitch(width)?
+            .checked_mul(height.div_ceil(block_h))
             .ok_or(Error::InvalidData("mip byte size overflow"))
+    }
+
+    fn stored_size(self, width: usize, height: usize) -> Result<usize> {
+        self.surface_size(width, height)
     }
 }
 
@@ -634,6 +674,22 @@ impl<'data> Mip<'data> {
     pub fn format(self) -> Format {
         self.format
     }
+    /// Encoded unit extent `(columns, rows)` in blocks (BC) or pixels (uncompressed).
+    pub fn block_extent(self) -> (usize, usize) {
+        let (bw, bh) = self.format.block_dimensions();
+        (
+            usize::from(self.width).div_ceil(bw),
+            usize::from(self.height).div_ceil(bh),
+        )
+    }
+    /// Tightly packed byte stride of one encoded row (one block row for BC formats).
+    pub fn row_pitch(self) -> usize {
+        self.block_extent().0 * self.format.block_bytes()
+    }
+    /// Tightly packed encoded byte size of one 2D image plane in this mip.
+    pub fn plane_size(self) -> usize {
+        self.plane_size
+    }
     /// Encoded bytes of all images of this mip, excluding gaps between mips.
     pub fn data(self) -> &'data [u8] {
         self.data
@@ -798,6 +854,20 @@ impl<'data> Surface<'data> {
 
     pub fn format(self) -> Format {
         self.format
+    }
+
+    /// Encoded unit extent `(columns, rows)` in blocks (BC) or pixels (uncompressed).
+    pub fn block_extent(self) -> (usize, usize) {
+        let (bw, bh) = self.format.block_dimensions();
+        (
+            usize::from(self.width).div_ceil(bw),
+            usize::from(self.height).div_ceil(bh),
+        )
+    }
+
+    /// Tightly packed byte stride of one encoded row (one block row for BC formats).
+    pub fn row_pitch(self) -> usize {
+        self.block_extent().0 * self.format.block_bytes()
     }
 
     /// Encoded bytes only; excludes gaps, padding and following mip levels.

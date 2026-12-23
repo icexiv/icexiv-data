@@ -536,3 +536,53 @@ fn header_ranges_use_checked_logical_offsets_without_allocating_payloads() {
         );
     }
 }
+
+#[test]
+fn raw_bc_mip_chain_exposes_block_metadata_and_zero_copy_payloads() {
+    for (format, block_bytes) in [
+        (Format::Bc1, 8usize),
+        (Format::Bc3, 16),
+        (Format::Bc5, 16),
+        (Format::Bc7, 16),
+        (Format::Bc6hSf16, 16),
+    ] {
+        assert!(format.is_block_compressed());
+        assert_eq!(format.block_dimensions(), (4, 4));
+        assert_eq!(format.block_bytes(), block_bytes);
+        // 12x8 -> 6x4 -> 3x2 -> 1x1 exercises non-multiple-of-4 and sub-block tail mips.
+        let dims = [(12u16, 8u16), (6, 4), (3, 2), (1, 1)];
+        let payloads: Vec<Vec<u8>> = dims
+            .iter()
+            .enumerate()
+            .map(|(i, &(w, h))| {
+                let sz = format.surface_size(w.into(), h.into()).unwrap();
+                vec![(i as u8) + 1; sz]
+            })
+            .collect();
+        let bytes = texture(0x0080_0000, format, [12, 8, 1], 0, &payloads);
+        let tex = Tex::parse(&bytes).unwrap();
+        assert_eq!(tex.mip_count(), 4);
+        let expected_blocks = [(3, 2), (2, 1), (1, 1), (1, 1)];
+        for (idx, (mip, ((w, h), (bx, by)))) in tex
+            .mips()
+            .zip(dims.into_iter().zip(expected_blocks))
+            .enumerate()
+        {
+            assert_eq!((mip.width(), mip.height()), (w, h));
+            assert_eq!(mip.block_extent(), (bx, by));
+            assert_eq!(mip.row_pitch(), bx * block_bytes);
+            assert_eq!(mip.plane_size(), bx * by * block_bytes);
+            assert_eq!(mip.data().len(), bx * by * block_bytes);
+            assert_eq!(mip.data(), payloads[idx].as_slice());
+            let surf = mip.image(0, 0, 0).unwrap();
+            assert_eq!(surf.block_extent(), (bx, by));
+            assert_eq!(surf.row_pitch(), bx * block_bytes);
+            assert_eq!(surf.data().as_ptr(), mip.data().as_ptr());
+        }
+    }
+    assert!(!Format::B8G8R8A8.is_block_compressed());
+    assert_eq!(Format::B8G8R8A8.block_dimensions(), (1, 1));
+    assert_eq!(Format::B8G8R8A8.block_bytes(), 4);
+    assert_eq!(Format::B8G8R8A8.row_pitch(7).unwrap(), 28);
+    assert_eq!(Format::B8G8R8A8.surface_size(7, 3).unwrap(), 84);
+}
