@@ -6,6 +6,8 @@
 //! Other versions return errors rather than guessed layouts. Limits bound input,
 //! metadata records, index allocation and cumulative string-validation work.
 
+pub mod semantics;
+
 use crate::binary::{Reader, record, slice, u16_at, u32_at};
 use std::{fmt, mem::size_of};
 
