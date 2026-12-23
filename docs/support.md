@@ -16,6 +16,7 @@
     {"name":"IMC","status":"ready","route":"imc/","summary":"模型 variant、部件及材质/VFX 字段。","limit":"保留原始动画字节与部件掩码；不执行动画或候选路径回退。"},
     {"name":"EQDP","status":"partial","route":"eqdp/","summary":"race/sex 的模型与材质可用位。","limit":"装备/配饰五槽稀疏表。完整材质回退语义缺证据。"},
     {"name":"EQP","status":"partial","route":"eqp/","summary":"装备显示参数与耳、尾、头发声明。","limit":"提供槽位来源和耦合字段；不计算完整组合显隐。"},
+    {"name":"LVB / LGB","status":"partial","route":"lgb/","summary":"区域环境引用、外部图层组路径、环境范围和探针。","limit":"单 SCN1 或 LGP1，仅读顶层环境实例。"},
     {"name":"SGB","status":"ready","route":"sgb/","summary":"家具实例、TRS 与模型/场景依赖。","limit":"限单 scene/group 家具布局；其他实例类型仅保留公共头。"}
   ]},
   {"title":"材质与纹理","items":[
@@ -24,7 +25,7 @@
     {"name":"STM","status":"ready","route":"stm/","summary":"Legacy/Dawntrail 染色模板与 stain 查询。","limit":"提供 half/f32 输出；额外历史索引表示缺输入证据。"},
     {"name":"TEX","status":"partial","route":"tex/","summary":"2D、array、cube、volume 的 mip 解码。","limit":"整数、BC1–7 支持 RGBA8；七种非压缩浮点及 BC6H 支持非截断 RGBA32F。短 volume 可读完整 base mip，但不能补齐整文件；不支持 tiled/swizzled。"},
     {"name":"ATEX","status":"ready","route":"atex/","summary":"复用 TEX 的纹理解析与像素解码。","limit":"实样本含 cube/mip；float/array/volume 缺 ATEX 实样本验证。"},
-    {"name":"AMB","status":"partial","route":"amb/","summary":"版本 1 variant 1 的组目录、三通道九槽系数与相位查询。","limit":"不选天气或时间，不评价球谐，不做颜色空间转换；其他版本与 variant 需样本。"}
+    {"name":"AMB","status":"partial","route":"amb/","summary":"版本 1 的显式秒键、天空可见度、ID 目录、RGB 球谐系数与周期插值。","limit":"天气槽由调用方选择，返回原始通道值。"}
   ]},
   {"title":"骨架与动画","items":[
     {"name":"SKLB / Havok","status":"ready","route":"sklb/","summary":"骨名、父索引与本地 rest TRS。","limit":"SKLB 1110/1200/1300/1301、tagfile v3。其他版本不支持；辅助区语义不完整。"},

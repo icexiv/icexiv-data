@@ -58,6 +58,22 @@ pub struct Transform {
     pub rotation: [f32; 3],
     pub scale: [f32; 3],
 }
+impl Transform {
+    pub(crate) fn read(bytes: &[u8]) -> crate::binary::Result<Self> {
+        let mut lanes = [0f32; 9];
+        for (i, v) in lanes.iter_mut().enumerate() {
+            *v = f32::from_bits(u32_at(bytes, 12 + i * 4)?);
+            if !v.is_finite() {
+                return Err("nonfinite instance transform");
+            }
+        }
+        Ok(Self {
+            translation: [lanes[0], lanes[1], lanes[2]],
+            rotation: [lanes[3], lanes[4], lanes[5]],
+            scale: [lanes[6], lanes[7], lanes[8]],
+        })
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Asset<'a> {
     Background {
@@ -193,13 +209,8 @@ impl<'a> Reader<'a> {
         let typ = self.word(p)?;
         let id = self.word(p + 4)?;
         let name = self.string(p, p + 8)?;
-        let mut lanes = [0f32; 9];
-        for (i, v) in lanes.iter_mut().enumerate() {
-            *v = f32::from_bits(self.word(p + 12 + i * 4)?);
-            if !v.is_finite() {
-                return Err("nonfinite instance transform".into());
-            }
-        }
+        spend(&mut self.work, 9, "work")?;
+        let transform = Transform::read(header)?;
         let asset = match typ {
             1 => {
                 slice(self.bytes, p, 56)?;
@@ -221,11 +232,7 @@ impl<'a> Reader<'a> {
             id,
             name,
             raw_header: header,
-            transform: Transform {
-                translation: [lanes[0], lanes[1], lanes[2]],
-                rotation: [lanes[3], lanes[4], lanes[5]],
-                scale: [lanes[6], lanes[7], lanes[8]],
-            },
+            transform,
             asset,
         })
     }

@@ -51,10 +51,7 @@ fn string(bytes: &[u8], base: usize, field: usize) -> Result<&str, Error> {
     std::str::from_utf8(&remaining[..end]).map_err(|_| Error::InvalidString)
 }
 
-/// Resolve layout pointers without enumerating strings or selecting an active environment.
-pub fn environment_refs(
-    bytes: &[u8],
-) -> Result<impl ExactSizeIterator<Item = Result<EnvironmentRef<'_>, Error>>, Error> {
+fn scene(bytes: &[u8]) -> Result<(), Error> {
     if !bytes.starts_with(b"LVB1")
         || word(bytes, 4)? as usize != bytes.len()
         || word(bytes, 8)? != 1
@@ -62,7 +59,31 @@ pub fn environment_refs(
     {
         return Err(Error::UnsupportedProfile);
     }
-    let general = relative(bytes, 20, 20)?;
+    Ok(())
+}
+
+/// External LGB paths in SCN1 order, relative to the start of the path table.
+pub fn layer_group_paths(
+    bytes: &[u8],
+) -> Result<impl ExactSizeIterator<Item = Result<&str, Error>>, Error> {
+    scene(bytes)?;
+    bytes_at(bytes, 20, 28)?;
+    let list = relative(bytes, 20, 40)?;
+    let count = word(bytes, 44)? as usize;
+    bytes_at(
+        bytes,
+        list,
+        count.checked_mul(4).ok_or(Error::InvalidOffset)?,
+    )?;
+    Ok((0..count).map(move |i| string(bytes, list, list + i * 4)))
+}
+
+/// Resolve layout pointers without enumerating strings or selecting an active environment.
+pub fn environment_refs(
+    bytes: &[u8],
+) -> Result<impl ExactSizeIterator<Item = Result<EnvironmentRef<'_>, Error>>, Error> {
+    scene(bytes)?;
+    let general = relative(bytes, 20, 28)?;
     bytes_at(bytes, general, 16)?;
     let count = word(bytes, general + 12)? as usize;
     let list = relative(bytes, general, general + 8)?;
@@ -94,7 +115,7 @@ mod tests {
         for (at, v) in [
             (4, 80_u32),
             (8, 1),
-            (20, 16),
+            (28, 16),
             (44, 16),
             (48, 1),
             (52, 16),

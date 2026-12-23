@@ -10,6 +10,7 @@ pub mod eqp;
 pub mod excel;
 pub mod havok;
 pub mod imc;
+pub mod lgb;
 pub mod lvb;
 pub mod mdl;
 pub mod mtrl;

@@ -41,6 +41,7 @@
 - [TMB 动作时间线](tmb/README.md)
 - [AVFX 特效资产](avfx/README.md)
 - [ATEX 特效纹理](atex/README.md)
+- [LVB 场景和 LGB 环境实例](lgb/README.md)
 - [SGB 共享场景与家具依赖](sgb/README.md)
 - [CMP 角色外观参数](cmp/README.md)
 - [PBD 骨骼变形](pbd/README.md)
@@ -82,6 +83,8 @@
   - [AVFX / ATEX 证据](provenance/vfx.md)
   - [Binder 武器宿主元数据证据](provenance/binder.md)
   - [手锯与 PAP 时间线证据](provenance/motion-effects.md)
+  - [LVB 环境引用的偏移基准](provenance/lvb-environment.md)
+  - [区域环境实例与天气槽比对](provenance/ambient-weather.md)
   - [SGB 家具依赖证据](provenance/sgb.md)
   - [EXH / EXD 实际表证据](provenance/excel.md)
 

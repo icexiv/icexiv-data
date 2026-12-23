@@ -105,6 +105,22 @@ types remain metadata but return an error when decoded. Other MDL versions
 return an explicit error. See [MDL evidence](docs/provenance/mdl.md) for sample
 coverage and unresolved declaration, rotation and runtime-extension semantics.
 
+## Layout environments
+
+Use `lvb::environment_refs` for global layout references and
+`lvb::layer_group_paths` to enumerate external layer groups. For each group,
+`lgb::environment` returns top-level spaces and locations. Resolve nonzero
+`bound_instance_id` values against location IDs across the layout, checking
+for missing or ambiguous IDs. Preserve layer flags separately from live state.
+
+Parse a location's AMB with `amb::AmbientWeather::parse`. Its 32 groups
+preserve empty slots. Select a slot explicitly with `groups.get(slot)`,
+read `key(index)` or call `sample_seconds` with a finite time in [0, 86400).
+An empty group returns `Ok(None)`. Each sample contains nine raw coefficients
+per RGB channel. The nine sky visibility values are shared across groups.
+For variant 1, select an ID with `amb::Amb::parse(bytes)?.group(id)` and
+sample its uniform sequence with `sample_phase` in [0, 1).
+
 ## Shared scene assets
 
 `sgb::Sgb` reads the verified Win32 SGB1/SCN1 furniture profile (one scene and

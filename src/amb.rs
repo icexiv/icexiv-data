@@ -1,4 +1,4 @@
-//! Borrowed reader for version 1, variant 1 AMB direction coefficients.
+//! Borrowed reader for version 1, variant 0 and 1 AMB direction coefficients.
 //! See `docs/amb/README.md` and `docs/provenance/volume-environment.md`.
 //! Selection, phase interpolation, color transforms and SH evaluation are
 //! separate from parsing. Values are returned in on-disk channel/slot order.
@@ -16,6 +16,7 @@ pub enum Error {
     InvalidDirectory,
     NonFiniteCoefficient,
     InvalidPhase,
+    InvalidSeconds,
 }
 
 impl fmt::Display for Error {
@@ -25,6 +26,7 @@ impl fmt::Display for Error {
             Self::InvalidLength => "invalid AMB length",
             Self::InvalidDirectory => "invalid AMB group directory",
             Self::NonFiniteCoefficient => "non-finite AMB coefficient",
+            Self::InvalidSeconds => "invalid AMB seconds or key order",
             Self::InvalidPhase => "AMB phase must be finite and in [0, 1)",
         })
     }
@@ -32,7 +34,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Endian {
     Little,
     Big,
@@ -53,6 +55,133 @@ impl Endian {
             Self::Little => u32::from_le_bytes(bytes),
             Self::Big => u32::from_be_bytes(bytes),
         }
+    }
+}
+
+const WEATHER_HEADER: usize = 0xac;
+const WEATHER_RECORD: usize = RECORD + 4;
+const DAY: f32 = 86400.0;
+
+/// Variant 0. Slots are positional and have no embedded weather IDs.
+#[derive(Debug)]
+pub struct AmbientWeather<'a> {
+    pub sky_visibility: [f32; 9],
+    pub groups: [WeatherGroup<'a>; 32],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WeatherGroup<'a> {
+    records: &'a [u8],
+    endian: Endian,
+}
+
+impl Endian {
+    fn float(self, bytes: &[u8]) -> f32 {
+        f32::from_bits(self.u32(bytes))
+    }
+
+    fn rgb(self, bytes: &[u8]) -> [[f32; 9]; 3] {
+        std::array::from_fn(|c| std::array::from_fn(|i| self.float(&bytes[(9 * c + i) * 4..])))
+    }
+}
+
+impl<'a> AmbientWeather<'a> {
+    /// Validate the entire coefficient stream and strictly increasing daily keys.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
+        let header = bytes.get(..WEATHER_HEADER).ok_or(Error::InvalidLength)?;
+        let endian = match &header[..8] {
+            [b'A', b'M', b'B', 0, 1, 0, 0..=1, 0] => Endian::Little,
+            [b'A', b'M', b'B', 0, 0, 1, 0..=1, 0] => Endian::Big,
+            _ => return Err(Error::UnsupportedHeader),
+        };
+        let sky_visibility = std::array::from_fn(|i| endian.float(&header[8 + i * 4..]));
+        if !sky_visibility.iter().all(|v| v.is_finite()) {
+            return Err(Error::NonFiniteCoefficient);
+        }
+        let mut groups = [WeatherGroup {
+            records: &[],
+            endian,
+        }; 32];
+        let mut remaining = &bytes[WEATHER_HEADER..];
+        for (group, count) in groups.iter_mut().zip(header[44..].chunks_exact(4)) {
+            let size = (endian.u32(count) as usize)
+                .checked_mul(WEATHER_RECORD)
+                .ok_or(Error::InvalidLength)?;
+            (group.records, remaining) = remaining
+                .split_at_checked(size)
+                .ok_or(Error::InvalidLength)?;
+            let mut previous = -1.;
+            for record in group.records.chunks_exact(WEATHER_RECORD) {
+                let seconds = endian.float(&record[RECORD..]);
+                if !(0.0..DAY).contains(&seconds) || seconds <= previous {
+                    return Err(Error::InvalidSeconds);
+                }
+                previous = seconds;
+                if !record[..RECORD]
+                    .chunks_exact(4)
+                    .all(|v| endian.float(v).is_finite())
+                {
+                    return Err(Error::NonFiniteCoefficient);
+                }
+            }
+        }
+        if !remaining.is_empty() {
+            return Err(Error::InvalidLength);
+        }
+        Ok(Self {
+            sky_visibility,
+            groups,
+        })
+    }
+}
+
+impl WeatherGroup<'_> {
+    pub fn record_count(&self) -> usize {
+        self.records.len() / WEATHER_RECORD
+    }
+
+    /// Seconds and RGB coefficients, in file order.
+    pub fn key(&self, index: usize) -> Option<(f32, [[f32; 9]; 3])> {
+        let record = self.records.chunks_exact(WEATHER_RECORD).nth(index)?;
+        Some((
+            self.endian.float(&record[RECORD..]),
+            self.endian.rgb(record),
+        ))
+    }
+
+    /// Linear interpolation over the explicit keys, including the midnight interval.
+    /// Empty slots have no sample. The caller selects a slot and supplies seconds in [0,86400).
+    pub fn sample_seconds(&self, seconds: f32) -> Result<Option<[[f32; 9]; 3]>, Error> {
+        if !(0.0..DAY).contains(&seconds) {
+            return Err(Error::InvalidSeconds);
+        }
+        let records = self.records.as_chunks::<WEATHER_RECORD>().0;
+        if records.is_empty() {
+            return Ok(None);
+        }
+        let time = |r: &[u8; WEATHER_RECORD]| self.endian.float(&r[RECORD..]);
+        let next = records.partition_point(|r| time(r) <= seconds);
+        let a = &records[if next == 0 {
+            records.len() - 1
+        } else {
+            next - 1
+        }];
+        let b = &records[next % records.len()];
+        let mut rgb = self.endian.rgb(a);
+        if records.len() == 1 || time(a) == seconds {
+            return Ok(Some(rgb));
+        }
+        let start = f64::from(time(a)) - if next == 0 { 86400. } else { 0. };
+        let end = f64::from(time(b)) + if next == records.len() { 86400. } else { 0. };
+        let w = (f64::from(seconds) - start) / (end - start);
+        for (x, y) in rgb
+            .iter_mut()
+            .flatten()
+            .zip(self.endian.rgb(b).into_iter().flatten())
+        {
+            *x = ((1. - w) * f64::from(*x) + w * f64::from(y)) as f32;
+        }
+        Ok(Some(rgb))
     }
 }
 
@@ -141,13 +270,9 @@ impl Group<'_> {
         if index >= self.record_count() {
             return Ok(None);
         }
-        let mut result = [[0.; 9]; 3];
-        let bytes = &self.records[index * RECORD..(index + 1) * RECORD];
-        for (dst, src) in result.iter_mut().flatten().zip(bytes.chunks_exact(4)) {
-            *dst = f32::from_bits(self.endian.u32(src));
-            if !dst.is_finite() {
-                return Err(Error::NonFiniteCoefficient);
-            }
+        let result = self.endian.rgb(&self.records[index * RECORD..]);
+        if !result.iter().flatten().all(|v| v.is_finite()) {
+            return Err(Error::NonFiniteCoefficient);
         }
         Ok(Some(result))
     }
