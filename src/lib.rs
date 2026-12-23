@@ -19,6 +19,7 @@ pub mod mdl;
 pub mod mtrl;
 pub mod pap;
 pub mod pbd;
+pub mod pcb;
 pub mod phyb;
 pub mod sgb;
 pub mod shpk;
