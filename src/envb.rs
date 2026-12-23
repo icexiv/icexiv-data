@@ -97,11 +97,17 @@ pub struct Starfield {
 pub struct HeightFog {
     pub seconds: f32,
     pub color: ColorIntensity,
+    /// Eye-space depth at the start of the first ramp, in metres.
+    pub distance_start: f32,
+    /// Opacity increase per 1,000 metres of view depth.
+    pub distance_slope_per_km: f32,
+    pub second_distance_start: f32,
     pub density: f32,
     pub height: f32,
     pub height_falloff: f32,
     pub start_distance: f32,
-    pub second_density_percent: f32,
+    /// Independent density in the same units as the first layer.
+    pub second_density: f32,
     pub second_height_delta: f32,
     pub second_height_falloff: f32,
     pub directional_color: ColorIntensity,
@@ -297,7 +303,7 @@ impl Track<'_> {
         })
     }
 
-    /// Read the 007V height-fog extension of track 13.
+    /// Read the distance ramp and 007V height-fog extension of track 13.
     pub fn height_fog(&self, index: usize) -> Result<HeightFog, Error> {
         if self.id != 13 {
             return Err(Error::TrackType);
@@ -310,11 +316,14 @@ impl Track<'_> {
         Ok(HeightFog {
             seconds: float(b, 0)?,
             color: color(self.bytes, at, word(b, 4)?)?,
+            distance_start: float(b, 8)?,
+            distance_slope_per_km: float(b, 12)?,
+            second_distance_start: float(b, 16)?,
             density: float(b, 36)?,
             height: float(b, 40)?,
             height_falloff: float(b, 44)?,
             start_distance: float(b, 48)?,
-            second_density_percent: float(b, 56)?,
+            second_density: float(b, 56)?,
             second_height_delta: float(b, 60)?,
             second_height_falloff: float(b, 64)?,
             directional_start_distance: float(b, 68)?,
@@ -432,6 +441,56 @@ mod tests {
         let unknown = tracks.next().unwrap().unwrap();
         assert_eq!((unknown.id, unknown.key_offset(0)), (900, Ok(162)));
         assert!(matches!(unknown.global_lighting(0), Err(Error::TrackType)));
+    }
+
+    #[test]
+    fn fog_keeps_distance_and_height_fields_distinct() {
+        let mut bytes = fixture();
+        bytes.resize(216, 0);
+        put(&mut bytes, 4, 216);
+        put(&mut bytes, 40, 1);
+        put(&mut bytes, 48, 156);
+        put(&mut bytes, 60, 13);
+        put(&mut bytes, 192, 86_400_f32.to_bits());
+        put(&mut bytes, 196, 45);
+        put(&mut bytes, 200, 1_f32.to_bits());
+        let at = 84;
+        bytes[at..at + 104].fill(0);
+        bytes[at + 32..at + 36].copy_from_slice(b"007V");
+        put(&mut bytes, at + 4, 88);
+        put(&mut bytes, at + 80, 96);
+        put(&mut bytes, at + 84, 1);
+        bytes[at + 91] = 229;
+        for (offset, value) in [
+            (8, 30_f32),
+            (12, 2.),
+            (16, 1000.),
+            (36, 0.),
+            (40, -0.25),
+            (48, 10.),
+            (56, 0.75),
+        ] {
+            put(&mut bytes, at + offset, value.to_bits());
+        }
+        fn read(bytes: &[u8]) -> Result<HeightFog, Error> {
+            let section = Envb::parse(bytes)?.sections(0)?.next().unwrap()?;
+            section.tracks().next().unwrap()?.height_fog(0)
+        }
+        let fog = read(&bytes).unwrap();
+        assert!(fog.update_height_fog);
+        assert_eq!(fog.color.rgba[3], 229);
+        assert_eq!(fog.distance_start, 30.);
+        assert_eq!(fog.distance_slope_per_km, 2.);
+        assert_eq!(fog.second_distance_start, 1000.);
+        assert_eq!((fog.height, fog.start_distance), (-0.25, 10.));
+        assert_eq!((fog.density, fog.second_density), (0., 0.75));
+        for offset in [8, 12, 16] {
+            let mut bad = bytes.clone();
+            put(&mut bad, at + offset, f32::NAN.to_bits());
+            assert!(matches!(read(&bad), Err(Error::NonFinite)));
+        }
+        bytes[at + 32] = 0;
+        assert!(matches!(read(&bytes), Err(Error::Header)));
     }
 
     #[test]
