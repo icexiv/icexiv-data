@@ -57,6 +57,7 @@
 - [AVFX / ATEX：块、曲线、几何与全部 mip 像素](vfx.md)
 - [Binder：武器 IMC / AVFX / MDL / SKLB 元数据关联](binder.md)
 - [SGB：家具结构指针与关联模型验证](sgb.md)
+- [程序化草丛（GZD / GGD）：客户端加载路径与全量实包回归](grass.md)
 - [EXH / EXD：目录、模型和真实 subrow 字段](excel.md)
 
 ## 基础验证
