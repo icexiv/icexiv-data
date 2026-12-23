@@ -89,6 +89,7 @@ pub enum DataKind {
     ParticleLaser,
     ParticlePolyline,
     ParticleQuad,
+    ParticlePolygon,
     ParticleDecal,
     ParticleDecalRing,
     ParticleModelSkin,
@@ -203,6 +204,13 @@ fn encoding(kind: DataKind, b: Block<'_>) -> Encoding {
         }
         ParticleLaser => {
             if is(&[b"Len", b"LenR", b"Wdt", b"WdtR"]) {
+                Curve
+            } else {
+                Unknown
+            }
+        }
+        ParticlePolygon => {
+            if is(&[b"Cnt", b"CntR"]) {
                 Curve
             } else {
                 Unknown
@@ -406,6 +414,7 @@ fn kind(n: Node<'_>, variant: Option<i32>) -> Option<DataKind> {
         (Kind::Particle, 5) => ParticleModel,
         (Kind::Particle, 6) => ParticlePolyline,
         (Kind::Particle, 8) => ParticleQuad,
+        (Kind::Particle, 9) => ParticlePolygon,
         (Kind::Particle, 10) => ParticleDecal,
         (Kind::Particle, 11) => ParticleDecalRing,
         (Kind::Particle, 12) => ParticleDisc,

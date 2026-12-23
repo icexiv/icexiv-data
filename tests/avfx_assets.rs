@@ -222,8 +222,9 @@ fn interleaved_particle_first_items_use_their_outer_tags_not_a_fixed_prefix() {
 }
 
 #[test]
-fn model_skin_groups_decal_floats_and_raw_quad_flags_are_distinct() {
+fn particle_parameters_follow_their_variant_types() {
     use icexiv_data::avfx::{Block, Node};
+    let curve = [int("KeyC", 1), block("Keys", &[0; 16])].concat();
     for (variant, expected, tag, value) in [
         (
             14,
@@ -238,6 +239,8 @@ fn model_skin_groups_decal_floats_and_raw_quad_flags_are_distinct() {
             1f32.to_le_bytes().to_vec(),
         ),
         (8, DataKind::ParticleQuad, "bMP", vec![255]),
+        (9, DataKind::ParticlePolygon, "Cnt", curve.clone()),
+        (9, DataKind::ParticlePolygon, "CntR", curve),
     ] {
         let payload = [int("PrVT", variant), block("Data", &block(tag, &value))].concat();
         let b = Block {
@@ -262,6 +265,7 @@ fn model_skin_groups_decal_floats_and_raw_quad_flags_are_distinct() {
             14 => assert!(matches!(parameters[0].value, ParameterValue::Integer(7))),
             10 => assert!(matches!(parameters[0].value, ParameterValue::Real(1.))),
             8 => assert!(matches!(parameters[0].value, ParameterValue::Byte(255))),
+            9 => assert!(matches!(parameters[0].value, ParameterValue::Curve(_))),
             _ => unreachable!(),
         }
     }

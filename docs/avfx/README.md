@@ -137,6 +137,13 @@ normal/tangent 的整数值为存储 byte 减 128，范围 -128..127；这与直
 两组 four-component UV。归一化、轴选择、UV 翻转等运行时处理不能由记录布局代替。
 VIdx 为小端 u16，每三个索引构成一个三角形，指向 VDrw 顶点。
 
+Model 粒子的 Data.bShp 首字节最低位启用模型变形。MdNo 保存有符号字节模型索引。
+绘制时按粒子的本地年龄与总年龄求 Moph 标量曲线，缺省值为零。有两个以上索引时，
+将曲线值向零截断，再限制到 0 至条目数减二，所得槽及下一槽分别给出起点和终点。
+权重为原曲线值减起点槽号，可为负数，也可大于一。仅有一项时两端均使用该项。
+任一选中索引为负或越界时，此次绘制无几何。变形分支仍执行 Model 构造期随机抽样和
+公共绘制纹理回调，选择端点时只用 Moph。
+
 VEmt 每记录 28 字节，位置以 bit 为单位，原点为记录起点，实数为小端 binary32：
 
 #pele.diagram(r#"""
@@ -169,6 +176,7 @@ Data 的含义由所属节点及其 EVT/PrVT/EfVT/BnVr 判别字段共同确定�
 | Emit / 1、2 | Cone / cone model | ROT，InS/OuS 或 GeMT/DivX/DivY，IjA/IjS 等曲线 |
 | Ptcl / 3、4、6 | Line / laser / polyline | Len/Wdt/Wd 曲线、颜色组，polyline 另有点数及连接字段 |
 | Ptcl / 8 | Quad | SS、bMP |
+| Ptcl / 9 | Polygon | Cnt 为顶点数曲线，CntR 为对应的随机曲线 |
 | Ptcl / 10、11 | Decal / decal ring | SS，ring 另有 RF 与 WID 曲线 |
 | Ptcl / 14 | ModelSkin | FrsT、AuTT、bCM、FrC、FrRt、ColB/ColE、SEM/EEM、UVPD |
 | Ptcl / 15 | Dissolve | bRev、BST、DTT、EroR、EdW、EdC、EdCW、ECMP |
@@ -194,7 +202,14 @@ Data 的含义由所属节点及其 EVT/PrVT/EfVT/BnVr 判别字段共同确定�
   实际 quad 的 bMP 有一字节 `ff` 值，原始数值与 bool 显示转换应分别保存。
 
 ModelSkin 与 dissolve 的目标标志不是内嵌 Modl 下标；前者以 AuTT、后者以 DTT
-保存各自的目标选择值。ModelSkin 的标量曲线与三轴/颜色组具有不同层级：
+保存各自的目标选择值。ModelSkin 的 AuTT 低四位按位选择角色本体、主手、副手和第四模型槽。
+值恰为 0x10 时，Aura 注册到文档目标。角色本体由一个或多个 MDL 组成；
+AuTT 的 0x20、0x40、0x80、0x100、0x200 依次选择 MDL 属性
+`atr_parts_a`、`atr_parts_b`、`atr_parts_c`、`atr_parts_d`、`atr_parts_rod`。
+这五位全零时选取整个本体表面。组合时，任一所选名字出现在可见子网格的属性中即可命中。
+各 MDL 独立解析属性名对应的本地位号，其他模型槽使用整个表面。
+
+ModelSkin 的标量曲线与三轴/颜色组具有不同层级：
 
 #pele.diagram(r#"""
 flowchart TB
@@ -203,6 +218,16 @@ flowchart TB
     data --> axes[FrRt / UVPD axis groups]
     data --> colors[ColB / ColE color groups]
 """#)
+
+### Polyline 的带状几何
+
+PrVT=6 中，LnCT 的低四位选取中心点生成方式。值 0 沿粒子轴展开 Len，启用
+bCtg 时使用父 Binder 的起点与当前位置作为两端。值 1 逐次绘制保存位置历史。
+bEdg 选择每个横截面使用两列或三列顶点。bCtg 使用完整弧长并按弧长除以 Len
+调整纵向贴图范围，bCtr 将 UV 从末顶点向首顶点写入，横向坐标随之翻转。
+BWpT 与 TagN 在相应绑定未启用时可含非零数值。bLcl 控制 Binder 局部空间。
+BdWp 请求宿主提供武器轨迹点；宿主查询失败时客户端仍运行单中心绘制。
+轴向或目标连接的 PnDs 为每个内部点读取三次随机数，两端保留原位置。
 
 ## 发射器累计记录与索引空间
 
@@ -223,6 +248,13 @@ flowchart TB
 由条目标签决定，不由数值大小、固定前缀长度或目标节点的文件地址决定。
 scheduler/timeline 引用同理指向各自类别的数组：TlNo→TmLn，EmNo→Emit，
 EfNo→Efct，BdNo→Bind。负值按原有符号保存；-1/-2 的行为不由范围判断赋义。
+
+每条记录的 `PICd` 为小端 i32 父级坐标继承模式，`ICSK` 为小端 f32 脱离系数。
+模式 8 缓存父级的缩放、欧拉角和位置。模式 9 也使用这份缓存，另带地面坐标标志。
+每次变换更新的权重为 `1 − (局部年龄 × ICSK) / 寿命`。子发射器使用权重的非负部分
+向父级变换插值。粒子在权重大于等于 1 时复制父级值，在权重小于等于 0 时保持缓存。
+处于中间区间时，如果两组欧拉角的差向量长度超过 3 弧度，粒子直接复制父级欧拉角，
+缩放与位置仍按权重插值。
 
 ## 纹理槽位与范围观察
 

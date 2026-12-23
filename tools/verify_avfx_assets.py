@@ -29,7 +29,7 @@ SCHEMAS={
  'BinderPoint':{'curve':'SpS SpSR'}}
 
 KINDS.update({(b'Emit',1):'EmitterCone',(b'Emit',2):'EmitterConeModel',
- (b'Ptcl',3):'ParticleLine',(b'Ptcl',4):'ParticleLaser',(b'Ptcl',6):'ParticlePolyline',(b'Ptcl',8):'ParticleQuad',(b'Ptcl',10):'ParticleDecal',(b'Ptcl',11):'ParticleDecalRing',(b'Ptcl',14):'ParticleModelSkin',(b'Ptcl',15):'ParticleDissolve',
+ (b'Ptcl',3):'ParticleLine',(b'Ptcl',4):'ParticleLaser',(b'Ptcl',6):'ParticlePolyline',(b'Ptcl',8):'ParticleQuad',(b'Ptcl',9):'ParticlePolygon',(b'Ptcl',10):'ParticleDecal',(b'Ptcl',11):'ParticleDecalRing',(b'Ptcl',14):'ParticleModelSkin',(b'Ptcl',15):'ParticleDissolve',
  (b'Efct',1):'EffectorDirectionalLight',(b'Efct',3):'EffectorChromaticAberration',(b'Efct',4):'EffectorGaussianBlur',(b'Efct',5):'EffectorDirectionalBlur',(b'Efct',6):'EffectorCameraQuakeVariable',(b'Efct',7):'EffectorRadialBlur',(b'Efct',9):'EffectorCameraQuake',
  (b'Bind',1):'BinderLinear',(b'Bind',2):'BinderSpline',(b'Bind',3):'BinderCamera',(b'Bind',4):'BinderLinearAdjust'})
 SCHEMAS.update({
@@ -39,6 +39,7 @@ SCHEMAS.update({
  'ParticleLaser':{'curve':'Len LenR Wdt WdtR'},
  'ParticlePolyline':{'int':'LnCT NBBA BWpT PnC PnCC PnED bEdg bNtB BdWp bCtg bCtr TagN bSpl bLcl','curve':'CF CFR Wd WdR WdB WdBR WdC WdCR WdE WdER Len LenR Sft SftR PnDs','group':'ColB ColC ColE'},
  'ParticleQuad':{'int':'SS','small':'bMP'},
+ 'ParticlePolygon':{'curve':'Cnt CntR'},
  'ParticleDecal':{'int':'DDTT','float':'SS'},
  'ParticleDecalRing':{'int':'DDTT','float':'SS RF','curve':'WID WIDR'},
  'ParticleModelSkin':{'int':'FrsT AuTT bCM','curve':'FrC FrCR SEM SEMR EEM EEMR','group':'FrRt ColB ColE UVPD'},
