@@ -22,5 +22,6 @@ pub mod sklb;
 pub mod spm;
 pub mod sqpack;
 pub mod stm;
+pub mod tera;
 pub mod tex;
 pub mod tmb;
