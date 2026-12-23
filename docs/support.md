@@ -17,11 +17,13 @@
     {"name":"EQDP","status":"partial","route":"eqdp/","summary":"race/sex 的模型与材质可用位。","limit":"装备/配饰五槽稀疏表。完整材质回退语义缺证据。"},
     {"name":"EQP","status":"partial","route":"eqp/","summary":"装备显示参数与耳、尾、头发声明。","limit":"提供槽位来源和耦合字段；不计算完整组合显隐。"},
     {"name":"LVB / LGB","status":"partial","route":"lgb/","summary":"区域环境引用、外部图层组路径、环境范围和探针。","limit":"单 SCN1 或 LGP1，仅读顶层环境实例。"},
+    {"name":"ENVB","status":"partial","route":"provenance/envb-layout/","summary":"ENVS v6 环境容器与轨道 0–14 类型化解码及周期插值权重。","limit":"不选择天气槽或执行运行态插值；未证实用途的轨道字节保留原值字段。"},
+    {"name":"TERA","status":"ready","route":"lgb/","summary":"terrain.tera 地形板表、有符号网格坐标、负象限边界与 bgplate MDL 路径辅助。","limit":"Win32 版本 0x01000003；头尾部 40 字节元数据保留原始切片。"},
     {"name":"SGB","status":"ready","route":"sgb/","summary":"家具实例、TRS 与模型/场景依赖。","limit":"限单 scene/group 家具布局；其他实例类型仅保留公共头。"}
   ]},
   {"title":"材质与纹理","items":[
     {"name":"MTRL","status":"ready","route":"mtrl/","summary":"材质参数、色表转换与双通道染色。","limit":"支持 Legacy 16 行与 Dawntrail 32 行。实际 544 字节 Legacy dye 材质缺样本验证；不执行 shader。"},
-    {"name":"SHPK","status":"ready","route":"shpk/","summary":"Shader、资源绑定、keys 与 pass 元数据。","limit":"DX11 0d01/0e01。Hull/Domain 缺非空实样本；不执行 shader 或选择 permutation。"},
+    {"name":"SHPK","status":"ready","route":"shpk/","summary":"Shader、资源绑定、keys、pass 元数据与纯数据语义 ID 常量表。","limit":"DX11 0d01/0e01。Hull/Domain 缺非空实样本；不执行 shader 或选择 permutation。"},
     {"name":"STM","status":"ready","route":"stm/","summary":"Legacy/Dawntrail 染色模板与 stain 查询。","limit":"提供 half/f32 输出；额外历史索引表示缺输入证据。"},
     {"name":"TEX","status":"partial","route":"tex/","summary":"2D、array、cube、volume 的 mip 解码。","limit":"整数、BC1–7 支持 RGBA8；七种非压缩浮点及 BC6H 支持非截断 RGBA32F。短 volume 可读完整 base mip，但不能补齐整文件；不支持 tiled/swizzled。"},
     {"name":"ATEX","status":"ready","route":"atex/","summary":"复用 TEX 的纹理解析与像素解码。","limit":"实样本含 cube/mip；float/array/volume 缺 ATEX 实样本验证。"},
