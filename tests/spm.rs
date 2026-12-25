@@ -84,10 +84,7 @@ fn parses_bg_spm_9x32_and_extracts_typed_rows() {
 
     let r3 = spm.bg_row(3).unwrap();
     assert_eq!(r3.sheen_enable, 1.0);
-    assert_eq!(
-        spm.row(3).unwrap().value(6).unwrap(),
-        Value::Float(1.0)
-    );
+    assert_eq!(spm.row(3).unwrap().value(6).unwrap(), Value::Float(1.0));
     assert!(spm.chara_table().is_err());
     assert_eq!(
         Spm::parse(&bytes[..bytes.len() - 1]).unwrap_err(),

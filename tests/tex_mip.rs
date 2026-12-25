@@ -599,7 +599,10 @@ fn raw_bc1_2d_array_extracts_zero_copy_layer_slices_including_sub_block_tails() 
             let plane = Format::Bc1.surface_size(w.into(), h.into()).unwrap();
             let mut buf = Vec::with_capacity(plane * layers);
             for layer in 0..layers {
-                buf.extend(std::iter::repeat_n(((mip_idx as u8) << 4) | (layer as u8), plane));
+                buf.extend(std::iter::repeat_n(
+                    ((mip_idx as u8) << 4) | (layer as u8),
+                    plane,
+                ));
             }
             buf
         })
@@ -609,10 +612,8 @@ fn raw_bc1_2d_array_extracts_zero_copy_layer_slices_including_sub_block_tails() 
     assert_eq!(tex.layout(), Layout::D2Array);
     assert_eq!(tex.mip_count(), dims.len());
     let expected_planes = [4 * block_bytes, block_bytes, block_bytes, block_bytes];
-    for (mip_idx, (mip, (&(w, h), plane_sz))) in tex
-        .mips()
-        .zip(dims.iter().zip(expected_planes))
-        .enumerate()
+    for (mip_idx, (mip, (&(w, h), plane_sz))) in
+        tex.mips().zip(dims.iter().zip(expected_planes)).enumerate()
     {
         assert_eq!((mip.width(), mip.height()), (w, h));
         assert_eq!(mip.layer_count(), layers);
@@ -620,7 +621,11 @@ fn raw_bc1_2d_array_extracts_zero_copy_layer_slices_including_sub_block_tails() 
         for layer in 0..layers {
             let surf = mip.image(layer, 0, 0).unwrap();
             assert_eq!(surf.data().len(), plane_sz);
-            assert!(surf.data().iter().all(|&b| b == (((mip_idx as u8) << 4) | (layer as u8))));
+            assert!(
+                surf.data()
+                    .iter()
+                    .all(|&b| b == (((mip_idx as u8) << 4) | (layer as u8)))
+            );
             assert_eq!(
                 surf.data().as_ptr(),
                 mip.data()[layer * plane_sz..].as_ptr()

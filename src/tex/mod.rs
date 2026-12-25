@@ -208,13 +208,7 @@ impl Format {
     pub const fn is_block_compressed(self) -> bool {
         matches!(
             self,
-            Self::Bc1
-                | Self::Bc2
-                | Self::Bc3
-                | Self::Bc4
-                | Self::Bc5
-                | Self::Bc6hSf16
-                | Self::Bc7
+            Self::Bc1 | Self::Bc2 | Self::Bc3 | Self::Bc4 | Self::Bc5 | Self::Bc6hSf16 | Self::Bc7
         )
     }
 

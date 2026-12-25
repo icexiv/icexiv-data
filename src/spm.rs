@@ -233,14 +233,16 @@ impl<'a> Spm<'a> {
             return Err(Error::OutOfBounds("column"));
         }
         let id = word_at(self.data, self.column_offset_words + 2 * index)?;
-        let kind = ValueKind::from_raw(word_at(self.data, self.column_offset_words + 2 * index + 1)?)?;
+        let kind = ValueKind::from_raw(word_at(
+            self.data,
+            self.column_offset_words + 2 * index + 1,
+        )?)?;
         Ok(Column { id, kind })
     }
 
     pub fn column_index(&self, id: u32) -> Option<usize> {
-        (0..self.column_count).find(|&j| {
-            word_at(self.data, self.column_offset_words + 2 * j).is_ok_and(|h| h == id)
-        })
+        (0..self.column_count)
+            .find(|&j| word_at(self.data, self.column_offset_words + 2 * j).is_ok_and(|h| h == id))
     }
 
     pub fn row_meta(&self, index: usize) -> Result<RowMeta> {
@@ -326,7 +328,9 @@ impl<'a> Spm<'a> {
         for i in 0..32 {
             let row = self.row(i)?;
             if row.meta.group_key != GROUP_CHARA {
-                return Err(Error::InvalidData("row is not a CHARA shader parameter group"));
+                return Err(Error::InvalidData(
+                    "row is not a CHARA shader parameter group",
+                ));
             }
             let id = row.meta.id as usize;
             let dst = table
@@ -384,9 +388,8 @@ impl<'a> Row<'a> {
         if column_index >= self.table.column_count {
             return Err(Error::OutOfBounds("column"));
         }
-        let word_index = self.table.data_offset_words
-            + self.index * self.table.column_count
-            + column_index;
+        let word_index =
+            self.table.data_offset_words + self.index * self.table.column_count + column_index;
         word_at(self.table.data, word_index)
     }
 
