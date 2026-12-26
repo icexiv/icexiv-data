@@ -4,6 +4,7 @@ pub mod amb;
 pub mod avfx;
 mod binary;
 pub mod cmp;
+pub mod dat;
 pub mod envb;
 pub mod eqdp;
 pub mod eqp;

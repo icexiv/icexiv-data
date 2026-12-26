@@ -331,6 +331,25 @@ Input size, template count and validation work are budgeted. Template lookup doe
 not select a file from the MTRL color-table layout: a 32-row material can refer
 to a Legacy template. See [STM evidence](docs/provenance/stm.md).
 
+## Client configuration and character save files
+
+`dat` parses FFXIV client configuration and local character save formats from
+in-memory bytes or text, without filesystem access, watchers or platform path
+discovery:
+
+- `dat::FfxivCfg` parses plain-text `FFXIV.cfg` settings, raw key-value entries
+  and base/high-DPI UI scale factors.
+- `dat::CommonDat` parses plain-text `COMMON.DAT` hotbar sharing and lock flags.
+- `dat::HotbarData` decodes XOR-`0x31` `HOTBAR.DAT` slot tables and resolves
+  effective standard hotbar slots against `CommonDat`.
+- `dat::KeybindData` decodes XOR-`0x73` `KEYBIND.DAT` TLV binding records,
+  modifier masks, virtual key codes and named hotbar/system shortcuts.
+- `dat::AddonData` decodes `ADDON.DAT` (`ADDN`) default window records and up
+  to four HUD layout tables, with `addon_name_crc` lookup, nine-grid anchors
+  and hotbar grid layout metadata.
+
+`parse_with_limits` bounds input size and entry counts across all five parsers.
+
 ## Resource access
 
 Read a resource from a local installation with the `local` feature:
