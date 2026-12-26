@@ -38,6 +38,7 @@ pub fn addon_name_crc(addon_name: &str) -> u32 {
 
 /// Nine-grid window anchor (`0..=8`, row-major from top-left to bottom-right).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AddonAnchor {
     TopLeft = 0,
@@ -96,6 +97,7 @@ impl AddonAnchor {
 /// Six standard hotbar grid arrangements encoded in bits `8..16` of
 /// [`AddonConfigEntry::element_flags`] (`0x01..=0x06`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum HotbarGridLayout {
     Grid1x12,
     Grid2x6,
@@ -158,6 +160,7 @@ impl HotbarGridLayout {
 
 /// One 32-byte `ADDON.DAT` window configuration record.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AddonConfigEntry {
     pub name_crc: u32,
     pub x_pct: f32,
@@ -214,11 +217,45 @@ impl AddonConfigEntry {
 /// Parsed `ADDON.DAT` containing the active default entry list and up to four
 /// HUD layout snapshots.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "AddonDataRepr"))]
 pub struct AddonData {
     pub default_entries: Vec<AddonConfigEntry>,
     pub hud_layouts: [Vec<AddonConfigEntry>; 4],
     pub current_hud_layout: usize,
+    #[cfg_attr(feature = "serde", serde(skip))]
     by_crc: HashMap<u32, usize>,
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct AddonDataRepr {
+    default_entries: Vec<AddonConfigEntry>,
+    hud_layouts: [Vec<AddonConfigEntry>; 4],
+    current_hud_layout: usize,
+}
+
+#[cfg(feature = "serde")]
+impl From<AddonDataRepr> for AddonData {
+    fn from(repr: AddonDataRepr) -> Self {
+        let by_crc = build_crc_index(&repr.default_entries);
+        Self {
+            default_entries: repr.default_entries,
+            hud_layouts: repr.hud_layouts,
+            current_hud_layout: repr.current_hud_layout.min(3),
+            by_crc,
+        }
+    }
+}
+
+fn build_crc_index(entries: &[AddonConfigEntry]) -> HashMap<u32, usize> {
+    let mut by_crc = HashMap::with_capacity(entries.len());
+    for (idx, entry) in entries.iter().enumerate() {
+        if entry.name_crc != 0 {
+            by_crc.insert(entry.name_crc, idx);
+        }
+    }
+    by_crc
 }
 
 impl AddonData {
@@ -259,18 +296,11 @@ impl AddonData {
             return Err(Error::invalid(FORMAT, "default entry table exceeds input"));
         }
 
-        let mut default_entries = Vec::with_capacity(entry_count);
-        let mut by_crc = HashMap::with_capacity(entry_count);
-        for (idx, chunk) in bytes[DEFAULT_ENTRIES_OFFSET..default_end]
+        let default_entries: Vec<AddonConfigEntry> = bytes[DEFAULT_ENTRIES_OFFSET..default_end]
             .chunks_exact(ENTRY_SIZE)
-            .enumerate()
-        {
-            let entry = AddonConfigEntry::decode_one(chunk);
-            if entry.name_crc != 0 {
-                by_crc.insert(entry.name_crc, idx);
-            }
-            default_entries.push(entry);
-        }
+            .map(AddonConfigEntry::decode_one)
+            .collect();
+        let by_crc = build_crc_index(&default_entries);
 
         // Optional HUD layout section: 16-byte header followed by up to 4
         // blocks of (0x40-byte header + N * 32-byte entries).
@@ -386,5 +416,39 @@ impl AddonData {
     /// Looks up the character window (`Character`).
     pub fn character_window(&self) -> Option<&AddonConfigEntry> {
         self.get_by_name(ADDON_CHARACTER)
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod serde_tests {
+    use super::*;
+
+    #[test]
+    fn addon_data_repr_rebuilds_crc_index_and_clamps_layout() {
+        let entry = AddonConfigEntry {
+            name_crc: addon_name_crc(ADDON_SYNTHESIS),
+            x_pct: 50.0,
+            y_pct: 20.0,
+            scale: 1.0,
+            element_flags: 0,
+            width: 480,
+            height: 380,
+            anchor: AddonAnchor::TopCenter,
+            visibility: 1,
+            flags_b3: 0,
+            alpha: 255,
+        };
+        let zero_entry = AddonConfigEntry {
+            name_crc: 0,
+            ..entry
+        };
+        let data = AddonData::from(AddonDataRepr {
+            default_entries: vec![zero_entry, entry],
+            hud_layouts: Default::default(),
+            current_hud_layout: 9,
+        });
+        assert_eq!(data.current_hud_layout, 3);
+        assert_eq!(data.get_by_crc(0), None);
+        assert_eq!(data.get_by_name(ADDON_SYNTHESIS), Some(&entry));
     }
 }

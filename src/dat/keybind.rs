@@ -19,6 +19,7 @@ pub const XOR_KEY: u8 = 0x73;
 /// Modifier bitmask encoded in `KEYBIND.DAT` (`0x01` = Shift, `0x02` = Ctrl,
 /// `0x04` = Alt).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeyModifiers {
     pub shift: bool,
     pub ctrl: bool,
@@ -47,6 +48,7 @@ impl KeyModifiers {
 
 /// FFXIV virtual key code stored as a hexadecimal byte in `KEYBIND.DAT`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XivKeyCode(pub u8);
 
 impl XivKeyCode {
@@ -140,6 +142,7 @@ impl fmt::Display for XivKeyCode {
 
 /// Single keybind shortcut combining a key code and modifiers.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Shortcut {
     pub key: XivKeyCode,
     pub modifiers: KeyModifiers,
@@ -179,6 +182,7 @@ impl fmt::Display for Shortcut {
 
 /// Primary and secondary bindings for a single `KEYBIND.DAT` command.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeybindBinding {
     pub primary: Option<Shortcut>,
     pub secondary: Option<Shortcut>,
@@ -207,6 +211,7 @@ impl KeybindBinding {
 
 /// Parsed `KEYBIND.DAT` binding map.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeybindData {
     pub bindings: BTreeMap<String, KeybindBinding>,
 }

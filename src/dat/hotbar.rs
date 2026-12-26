@@ -17,6 +17,7 @@ pub const SLOT_SIZE: usize = 8;
 
 /// Command category stored in a `HOTBAR.DAT` slot (`HotbarSlotType`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum HotbarCommandType {
     Empty,
     /// Action from the `Action` sheet.
@@ -63,6 +64,7 @@ impl HotbarCommandType {
 
 /// One decoded 8-byte hotbar slot record (`<u32 u8 u8 u8 u8`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HotbarSlot {
     pub cmd_id: u32,
     /// `0` for shared bars, or an FFXIV `ClassJob` ID.
@@ -76,6 +78,7 @@ pub struct HotbarSlot {
 
 /// Parsed `HOTBAR.DAT` hotbar assignments.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HotbarData {
     pub slots: Vec<HotbarSlot>,
 }

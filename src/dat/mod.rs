@@ -60,6 +60,7 @@ impl std::error::Error for Error {}
 
 /// Resource limits enforced by `parse_with_limits` entry points.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Limits {
     pub max_input_bytes: usize,
     pub max_entries: usize,

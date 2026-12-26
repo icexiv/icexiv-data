@@ -6,6 +6,7 @@ const FORMAT: &str = "COMMON.DAT";
 
 /// Parsed hotbar sharing and lock flags from `COMMON.DAT`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CommonDat {
     /// `HotbarCommon01..=10` (`true` = shared across jobs, `false` = job-specific).
     pub hotbar_common: [bool; 10],

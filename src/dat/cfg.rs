@@ -8,6 +8,7 @@ const FORMAT: &str = "FFXIV.cfg";
 
 /// Parsed display and UI scaling configuration from `FFXIV.cfg`.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FfxivCfg {
     pub language: Option<u32>,
     pub region: Option<u32>,

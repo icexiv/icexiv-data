@@ -638,3 +638,28 @@ fn addon_parse_layouts_and_errors() {
     bad_hud.extend_from_slice(&0u32.to_le_bytes());
     let _ = AddonData::parse(&bad_hud);
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn dat_types_implement_serde() {
+    use icexiv_data::dat::{AddonConfigEntry, HotbarSlot};
+    use serde::{Deserialize, Serialize};
+
+    fn assert_serde<T: Serialize + for<'de> Deserialize<'de>>() {}
+
+    assert_serde::<Limits>();
+    assert_serde::<FfxivCfg>();
+    assert_serde::<CommonDat>();
+    assert_serde::<HotbarCommandType>();
+    assert_serde::<HotbarSlot>();
+    assert_serde::<HotbarData>();
+    assert_serde::<KeyModifiers>();
+    assert_serde::<XivKeyCode>();
+    assert_serde::<Shortcut>();
+    assert_serde::<KeybindBinding>();
+    assert_serde::<KeybindData>();
+    assert_serde::<AddonAnchor>();
+    assert_serde::<HotbarGridLayout>();
+    assert_serde::<AddonConfigEntry>();
+    assert_serde::<AddonData>();
+}

@@ -349,6 +349,8 @@ discovery:
   and hotbar grid layout metadata.
 
 `parse_with_limits` bounds input size and entry counts across all five parsers.
+Enable the optional `serde` feature to derive `Serialize` and `Deserialize` on
+`dat` data types.
 
 ## Resource access
 
