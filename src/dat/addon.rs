@@ -145,15 +145,15 @@ impl HotbarGridLayout {
 
     /// Normalized `(pad_left, pad_right, pad_top, pad_bottom)` margins of the
     /// 12-slot icon grid inside the native `_ActionBar*` window frame at 100%
-    /// logical UI scale.
+    /// logical UI scale (`ui/uld/actionbarcustom.uld`).
     pub const fn grid_padding_fractions(self) -> (f32, f32, f32, f32) {
         match self {
-            Self::Grid1x12 => (47.5 / 624.0, 36.5 / 624.0, 15.0 / 72.0, 15.0 / 72.0),
+            Self::Grid1x12 => (47.5 / 624.0, 36.5 / 624.0, 14.0 / 72.0, 14.0 / 72.0),
             Self::Grid2x6 => (47.5 / 331.0, 13.5 / 331.0, 11.5 / 121.0, 11.5 / 121.0),
             Self::Grid3x4 => (47.5 / 241.0, 13.5 / 241.0, 11.5 / 170.0, 11.5 / 170.0),
             Self::Grid4x3 => (13.5 / 162.0, 13.5 / 162.0, 11.5 / 260.0, 52.5 / 260.0),
             Self::Grid6x2 => (13.5 / 117.0, 13.5 / 117.0, 11.5 / 358.0, 52.5 / 358.0),
-            Self::Grid12x1 => (15.0 / 72.0, 15.0 / 72.0, 13.5 / 618.0, 54.9 / 618.0),
+            Self::Grid12x1 => (14.0 / 72.0, 14.0 / 72.0, 27.5 / 618.0, 50.5 / 618.0),
         }
     }
 }
@@ -416,6 +416,136 @@ impl AddonData {
     /// Looks up the character window (`Character`).
     pub fn character_window(&self) -> Option<&AddonConfigEntry> {
         self.get_by_name(ADDON_CHARACTER)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_approx(actual: f32, expected: f32, label: &str) {
+        assert!(
+            (actual - expected).abs() < 1e-3,
+            "{label}: expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn hotbar_grid_padding_fractions_match_actionbarcustom_uld_geometry() {
+        struct Case {
+            layout: HotbarGridLayout,
+            win_w: f32,
+            win_h: f32,
+            grid_w: f32,
+            grid_h: f32,
+            cell_w: f32,
+            cell_h: f32,
+            slot0: (f32, f32),
+            slot11: (f32, f32),
+        }
+
+        let cases = [
+            Case {
+                layout: HotbarGridLayout::Grid1x12,
+                win_w: 624.0,
+                win_h: 72.0,
+                grid_w: 540.0,
+                grid_h: 44.0,
+                cell_w: 45.0,
+                cell_h: 44.0,
+                slot0: (70.0, 36.0),
+                slot11: (565.0, 36.0),
+            },
+            Case {
+                layout: HotbarGridLayout::Grid2x6,
+                win_w: 331.0,
+                win_h: 121.0,
+                grid_w: 270.0,
+                grid_h: 98.0,
+                cell_w: 45.0,
+                cell_h: 49.0,
+                slot0: (70.0, 36.0),
+                slot11: (295.0, 85.0),
+            },
+            Case {
+                layout: HotbarGridLayout::Grid3x4,
+                win_w: 241.0,
+                win_h: 170.0,
+                grid_w: 180.0,
+                grid_h: 147.0,
+                cell_w: 45.0,
+                cell_h: 49.0,
+                slot0: (70.0, 36.0),
+                slot11: (205.0, 134.0),
+            },
+            Case {
+                layout: HotbarGridLayout::Grid4x3,
+                win_w: 162.0,
+                win_h: 260.0,
+                grid_w: 135.0,
+                grid_h: 196.0,
+                cell_w: 45.0,
+                cell_h: 49.0,
+                slot0: (36.0, 36.0),
+                slot11: (126.0, 183.0),
+            },
+            Case {
+                layout: HotbarGridLayout::Grid6x2,
+                win_w: 117.0,
+                win_h: 358.0,
+                grid_w: 90.0,
+                grid_h: 294.0,
+                cell_w: 45.0,
+                cell_h: 49.0,
+                slot0: (36.0, 36.0),
+                slot11: (81.0, 281.0),
+            },
+            Case {
+                layout: HotbarGridLayout::Grid12x1,
+                win_w: 72.0,
+                win_h: 618.0,
+                grid_w: 44.0,
+                grid_h: 540.0,
+                cell_w: 44.0,
+                cell_h: 45.0,
+                slot0: (36.0, 50.0),
+                slot11: (36.0, 545.0),
+            },
+        ];
+
+        for case in cases {
+            let (rows, cols) = case.layout.dimensions();
+            let (pl, pr, pt, pb) = case.layout.grid_padding_fractions();
+            let grid_left = case.win_w * pl;
+            let grid_top = case.win_h * pt;
+            let grid_w = case.win_w * (1.0 - pl - pr);
+            let grid_h = case.win_h * (1.0 - pt - pb);
+            let cell_w = grid_w / f32::from(cols);
+            let cell_h = grid_h / f32::from(rows);
+            let slot0_x = grid_left + 0.5 * cell_w;
+            let slot0_y = grid_top + 0.5 * cell_h;
+            let slot11_x = grid_left + (f32::from(cols) - 0.5) * cell_w;
+            let slot11_y = grid_top + (f32::from(rows) - 0.5) * cell_h;
+            let name = case.layout.label();
+
+            assert_approx(grid_w, case.grid_w, &format!("{name} grid_w"));
+            assert_approx(grid_h, case.grid_h, &format!("{name} grid_h"));
+            assert_approx(cell_w, case.cell_w, &format!("{name} cell_w"));
+            assert_approx(cell_h, case.cell_h, &format!("{name} cell_h"));
+            assert_approx(slot0_x, case.slot0.0, &format!("{name} slot0.x"));
+            assert_approx(slot0_y, case.slot0.1, &format!("{name} slot0.y"));
+            assert_approx(slot11_x, case.slot11.0, &format!("{name} slot11.x"));
+            assert_approx(slot11_y, case.slot11.1, &format!("{name} slot11.y"));
+
+            if cols > 1 {
+                let dx = (slot11_x - slot0_x) / f32::from(cols - 1);
+                assert_approx(dx, case.cell_w, &format!("{name} dx"));
+            }
+            if rows > 1 {
+                let dy = (slot11_y - slot0_y) / f32::from(rows - 1);
+                assert_approx(dy, case.cell_h, &format!("{name} dy"));
+            }
+        }
     }
 }
 
