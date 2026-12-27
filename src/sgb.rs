@@ -2,8 +2,8 @@
 //!
 //! The verified profile has one scene and one layer group. Layers/instances are
 //! resolved by their relative offset tables; strings are never scanned to guess
-//! dependencies. BG model/collision and SharedGroup paths retain occurrences and
-//! owner transforms. Other instance kinds retain their common header/type.
+//! dependencies. BG model/collision, VFX and SharedGroup paths retain occurrences
+//! and owner transforms. Other instance kinds retain their common header/type.
 //! No filesystem access, dependency loading, transform composition or behavior.
 use crate::binary::{slice, u32_at};
 use std::fmt;
@@ -80,6 +80,19 @@ pub enum Asset<'a> {
         model_path: &'a [u8],
         collision_path: &'a [u8],
     },
+    Vfx {
+        path: &'a [u8],
+        soft_particle_fade_range: f32,
+        color: [u8; 4],
+        is_auto_play: bool,
+        is_no_far_clip: bool,
+        fade_near_start: f32,
+        fade_near_end: f32,
+        fade_far_start: f32,
+        fade_far_end: f32,
+        z_correct: f32,
+        speed: f32,
+    },
     SharedGroup {
         path: &'a [u8],
     },
@@ -120,6 +133,7 @@ pub struct Sgb<'a> {
 pub enum DependencyKind {
     Model,
     Collision,
+    Vfx,
     SharedGroup,
 }
 #[derive(Clone, Copy, Debug)]
@@ -146,6 +160,13 @@ impl<'a> Reader<'a> {
     fn word(&mut self, at: usize) -> Result<u32> {
         spend(&mut self.work, 1, "work")?;
         Ok(u32_at(self.bytes, at)?)
+    }
+    fn finite_f32(&mut self, at: usize, err: &'static str) -> Result<f32> {
+        let v = f32::from_bits(self.word(at)?);
+        if !v.is_finite() {
+            return Err(err.into());
+        }
+        Ok(v)
     }
     fn target(&mut self, origin: usize, field: usize) -> Result<usize> {
         let v = self.word(field)? as i32;
@@ -217,6 +238,35 @@ impl<'a> Reader<'a> {
                 Asset::Background {
                     model_path: self.string(p, p + 48)?,
                     collision_path: self.string(p, p + 52)?,
+                }
+            }
+            4 => {
+                let body = slice(self.bytes, p, 96)?;
+                let path = self.string(p, p + 48)?;
+                let soft_particle_fade_range =
+                    self.finite_f32(p + 52, "nonfinite VFX soft particle fade range")?;
+                spend(&mut self.work, 2, "work")?;
+                let color = [body[60], body[61], body[62], body[63]];
+                let is_auto_play = body[64] != 0;
+                let is_no_far_clip = body[65] != 0;
+                let fade_near_start = self.finite_f32(p + 68, "nonfinite VFX fade near start")?;
+                let fade_near_end = self.finite_f32(p + 72, "nonfinite VFX fade near end")?;
+                let fade_far_start = self.finite_f32(p + 76, "nonfinite VFX fade far start")?;
+                let fade_far_end = self.finite_f32(p + 80, "nonfinite VFX fade far end")?;
+                let z_correct = self.finite_f32(p + 84, "nonfinite VFX z correct")?;
+                let speed = self.finite_f32(p + 88, "nonfinite VFX speed")?;
+                Asset::Vfx {
+                    path,
+                    soft_particle_fade_range,
+                    color,
+                    is_auto_play,
+                    is_no_far_clip,
+                    fade_near_start,
+                    fade_near_end,
+                    fade_far_start,
+                    fade_far_end,
+                    z_correct,
+                    speed,
                 }
             }
             6 => {
@@ -320,7 +370,7 @@ impl<'a> Sgb<'a> {
     pub fn raw_bytes(&self) -> &'a [u8] {
         self.bytes
     }
-    /// Explicit nonempty BG / SharedGroup pointers, in layer/instance order.
+    /// Explicit nonempty BG / VFX / SharedGroup pointers, in layer/instance order.
     /// No deduplication: repeated paths can have different owner transforms.
     pub fn dependencies(&self) -> impl Iterator<Item = Dependency<'a>> + '_ {
         self.group.layers.iter().enumerate().flat_map(|(li, l)| {
@@ -333,6 +383,7 @@ impl<'a> Sgb<'a> {
                         Some((DependencyKind::Model, model_path)),
                         Some((DependencyKind::Collision, collision_path)),
                     ],
+                    Asset::Vfx { path, .. } => [Some((DependencyKind::Vfx, path)), None],
                     Asset::SharedGroup { path } => {
                         [Some((DependencyKind::SharedGroup, path)), None]
                     }

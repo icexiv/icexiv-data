@@ -29,6 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for i in &l.instances {
                 let typ = match i.asset {
                     Asset::Background { .. } => 1,
+                    Asset::Vfx { .. } => 4,
                     Asset::SharedGroup { .. } => 6,
                     Asset::Other(v) => v,
                 };
@@ -55,6 +56,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } => {
                         println!("path\t{}\tmodel\t{}", i.offset, hex(model_path));
                         println!("path\t{}\tcollision\t{}", i.offset, hex(collision_path));
+                    }
+                    Asset::Vfx { path, .. } => {
+                        println!("path\t{}\tvfx\t{}", i.offset, hex(path))
                     }
                     Asset::SharedGroup { path } => {
                         println!("path\t{}\tshared_group\t{}", i.offset, hex(path))
