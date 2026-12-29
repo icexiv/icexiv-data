@@ -340,6 +340,8 @@ discovery:
 - `dat::FfxivCfg` parses plain-text `FFXIV.cfg` settings, raw key-value entries
   and base/high-DPI UI scale factors.
 - `dat::CommonDat` parses plain-text `COMMON.DAT` hotbar sharing and lock flags.
+- `dat::GearsetData` decodes XOR-`0x73` `GEARSET.DAT` character gearset tables,
+  slot metadata, equipment items, quality ID offsets, materia and facewear IDs.
 - `dat::HotbarData` decodes XOR-`0x31` `HOTBAR.DAT` slot tables and resolves
   effective standard hotbar slots against `CommonDat`.
 - `dat::KeybindData` decodes XOR-`0x73` `KEYBIND.DAT` TLV binding records,
@@ -348,7 +350,7 @@ discovery:
   to four HUD layout tables, with `addon_name_crc` lookup, nine-grid anchors
   and hotbar grid layout metadata.
 
-`parse_with_limits` bounds input size and entry counts across all five parsers.
+`parse_with_limits` bounds input size and entry counts across all six parsers.
 Enable the optional `serde` feature to derive `Serialize` and `Deserialize` on
 `dat` data types.
 

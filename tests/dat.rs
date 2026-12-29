@@ -1,7 +1,15 @@
+use icexiv_data::dat::gearset::{
+    ENTRY_SIZE_LEGACY, ENTRY_SIZE_V6D, FILE_ID, HEADER_SIZE, INDEX_NONE, SLOT_COUNT,
+    TRAILING_PADDING_SIZE, USER_SLOT_COUNT, VERSION_FACEWEAR_FLAG, VERSION_GLAMOUR_PLATE,
+    VERSION_GLASSES, XOR_KEY, XOR_MARKER,
+};
 use icexiv_data::dat::{
     ADDON_CHARACTER, ADDON_EXP, ADDON_SYNTHESIS, AddonAnchor, AddonData, CommonDat, Error,
-    FfxivCfg, HotbarCommandType, HotbarData, HotbarGridLayout, KeyModifiers, KeybindBinding,
-    KeybindData, Limits, Shortcut, XivKeyCode, addon_name_crc, xor_bytes, xor_in_place,
+    FfxivCfg, GEARSET_FLAG_DISPLAY_FACEWEAR, GEARSET_FLAG_DISPLAY_HEADGEAR,
+    GEARSET_FLAG_DISPLAY_WEAPON, GEARSET_FLAG_EXISTS, GEARSET_FLAG_HAS_EQUIP_MISMATCH,
+    GEARSET_FLAG_VISOR_TOGGLED, GearsetData, GearsetEntry, GearsetEquipSlot, GearsetItem,
+    HotbarCommandType, HotbarData, HotbarGridLayout, KeyModifiers, KeybindBinding, KeybindData,
+    Limits, Shortcut, XivKeyCode, addon_name_crc, xor_bytes, xor_in_place,
 };
 
 fn build_synthetic_hotbar(entries: &[(u32, u8, u8, u8, HotbarCommandType)]) -> Vec<u8> {
@@ -639,6 +647,393 @@ fn addon_parse_layouts_and_errors() {
     let _ = AddonData::parse(&bad_hud);
 }
 
+#[test]
+fn gearset_v6e_roundtrip_items_and_helpers() {
+    let mut gs = GearsetData {
+        file_version: VERSION_FACEWEAR_FLAG,
+        current_gearset_index: 23,
+        has_unsaved_changes: false,
+        entries: vec![GearsetEntry::default(); SLOT_COUNT],
+    };
+
+    let wvr = &mut gs.entries[23];
+    wvr.id = 23;
+    wvr.name = "裁衣匠 751".to_string();
+    wvr.class_job_id = 13;
+    wvr.glamour_plate_link = 8;
+    wvr.item_level = 751;
+    wvr.banner_link = 12;
+    wvr.flags = GEARSET_FLAG_EXISTS
+        | GEARSET_FLAG_DISPLAY_HEADGEAR
+        | GEARSET_FLAG_DISPLAY_WEAPON
+        | GEARSET_FLAG_VISOR_TOGGLED
+        | GEARSET_FLAG_DISPLAY_FACEWEAR;
+    wvr.items[GearsetEquipSlot::MainHand.index()] = GearsetItem {
+        item_id: 1_049_153,
+        glamour_id: 1_039_830,
+        stain0_id: 42,
+        stain1_id: 7,
+        materia: [41771, 41772, 41773, 0, 0],
+        materia_grades: [11, 11, 10, 0, 0],
+        flags: 0x08,
+    };
+    wvr.items[GearsetEquipSlot::OffHand.index()].item_id = 49_342;
+    wvr.items[GearsetEquipSlot::Head.index()].item_id = 1_047_184;
+    wvr.items[GearsetEquipSlot::Body.index()].item_id = 547_185;
+    wvr.items[GearsetEquipSlot::SoulCrystal.index()].item_id = 10_342;
+    wvr.glasses_ids = [101, 202];
+
+    // Populate internal snapshot slot 100 to verify user_gearsets() vs snapshot_slot().
+    gs.entries[100].id = INDEX_NONE;
+    gs.entries[100].class_job_id = 22;
+    gs.entries[100].flags = GEARSET_FLAG_EXISTS;
+    gs.entries[100].items[0].item_id = 1_049_252;
+
+    let raw = gs.to_bytes();
+    assert_eq!(raw.len(), 45_689);
+    assert_eq!(u16::from_le_bytes([raw[0], raw[1]]), FILE_ID);
+    assert_eq!(u16::from_le_bytes([raw[2], raw[3]]), VERSION_FACEWEAR_FLAG);
+    assert_eq!(u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]), 0xb259);
+    assert_eq!(
+        u32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
+        0xb259
+    );
+    assert_eq!(u32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]), 0);
+    assert_eq!(raw[HEADER_SIZE], XOR_MARKER);
+    assert!(
+        raw[raw.len() - TRAILING_PADDING_SIZE..]
+            .iter()
+            .all(|&b| b == 0)
+    );
+
+    let parsed = GearsetData::parse(&raw).expect("parse v6e GEARSET.DAT");
+    assert_eq!(parsed, gs);
+    assert_eq!(parsed.user_gearsets().len(), USER_SLOT_COUNT);
+    assert_eq!(parsed.existing_gearsets().count(), 1);
+    assert_eq!(parsed.user_slot(100), None);
+    assert!(parsed.is_synced());
+
+    let snap = parsed.snapshot_slot().expect("snapshot slot 100");
+    assert_eq!(snap.class_job_id, 22);
+    assert_eq!(snap.main_hand_base_item_id(), 49_252);
+
+    let active = parsed
+        .synced_active_gearset()
+        .expect("synced active gearset");
+    assert_eq!(active.id, 23);
+    assert_eq!(active.name, "裁衣匠 751");
+    assert_eq!(active.class_job_id, 13);
+    assert_eq!(active.glamour_plate_link, 8);
+    assert_eq!(active.item_level, 751);
+    assert_eq!(active.banner_link, 12);
+    assert!(active.exists());
+    assert!(!active.has_equip_mismatch());
+    assert!(active.display_headgear());
+    assert!(active.display_weapon());
+    assert!(active.visor_toggled());
+    assert!(active.display_facewear());
+
+    assert_eq!(active.main_hand().item_id, 1_049_153);
+    assert_eq!(active.main_hand().base_item_id(), 49_153);
+    assert_eq!(active.main_hand_base_item_id(), 49_153);
+    assert!(active.main_hand().is_hq());
+    assert!(!active.main_hand().is_collectable());
+    assert!(!active.main_hand().is_empty());
+    assert_eq!(active.main_hand().base_glamour_id(), 39_830);
+    assert_eq!(active.main_hand().stain0_id, 42);
+    assert_eq!(active.main_hand().stain1_id, 7);
+    assert_eq!(active.main_hand().materia, [41771, 41772, 41773, 0, 0]);
+    assert_eq!(active.main_hand().materia_grades, [11, 11, 10, 0, 0]);
+    assert_eq!(active.main_hand().flags, 0x08);
+
+    assert_eq!(active.off_hand().base_item_id(), 49_342);
+    assert!(!active.off_hand().is_hq());
+    assert!(!active.off_hand().is_collectable());
+
+    let head = active.item(GearsetEquipSlot::Head);
+    assert_eq!(head.base_item_id(), 47_184);
+    assert!(head.is_hq());
+    assert!(!head.is_collectable());
+
+    let body = active.item(GearsetEquipSlot::Body);
+    assert_eq!(body.base_item_id(), 47_185);
+    assert!(!body.is_hq());
+    assert!(body.is_collectable());
+
+    assert!(active.item(GearsetEquipSlot::Waist).is_empty());
+    assert_eq!(active.soul_crystal().base_item_id(), 10_342);
+    assert_eq!(active.glasses_ids, [101, 202]);
+
+    for idx in 0..14 {
+        let slot = GearsetEquipSlot::try_from_index(idx).expect("valid slot");
+        assert_eq!(slot.index(), idx);
+    }
+    assert_eq!(GearsetEquipSlot::try_from_index(14), None);
+}
+
+#[test]
+fn gearset_legacy_versions_and_flag_masking() {
+    // Version 0x6c (< 0x6d): 448-byte entries, zeroed stain1_id and glasses_ids,
+    // bit 6 of flags cleared.
+    let mut legacy_v6c = GearsetData {
+        file_version: VERSION_GLASSES - 1,
+        current_gearset_index: 5,
+        has_unsaved_changes: false,
+        entries: vec![GearsetEntry::default(); SLOT_COUNT],
+    };
+    let entry = &mut legacy_v6c.entries[5];
+    entry.id = 5;
+    entry.name = "CRP Legacy".to_string();
+    entry.class_job_id = 8;
+    entry.glamour_plate_link = 4;
+    entry.flags = GEARSET_FLAG_EXISTS | GEARSET_FLAG_DISPLAY_FACEWEAR;
+    entry.items[0].item_id = 1_038_737;
+    entry.items[0].stain0_id = 12;
+    entry.items[0].stain1_id = 99;
+    entry.items[0].flags = 0xFF; // upper 3 bits must be masked to 0x1f
+    entry.glasses_ids = [11, 22];
+
+    let raw_v6c = legacy_v6c.to_bytes();
+    assert_eq!(
+        raw_v6c.len(),
+        HEADER_SIZE + 1 + 4 + SLOT_COUNT * ENTRY_SIZE_LEGACY + TRAILING_PADDING_SIZE
+    );
+    // Inject non-zero stain1_id and bit 6 directly into the raw encoded payload to
+    // verify the decoder itself clears them for < 0x6d / < 0x6e.
+    let mut tampered_v6c = raw_v6c.clone();
+    let entry5_decoded_off = 4 + 5 * ENTRY_SIZE_LEGACY;
+    tampered_v6c[HEADER_SIZE + 1 + entry5_decoded_off + 0x37] ^= GEARSET_FLAG_DISPLAY_FACEWEAR;
+    tampered_v6c[HEADER_SIZE + 1 + entry5_decoded_off + 0x38 + 0x09] ^= 77;
+    tampered_v6c[HEADER_SIZE + 1 + entry5_decoded_off + 0x38 + 0x19] ^= 0xE0;
+
+    let parsed_v6c = GearsetData::parse(&tampered_v6c).expect("parse v6c");
+    let active_v6c = parsed_v6c.synced_active_gearset().expect("active v6c");
+    assert_eq!(active_v6c.name, "CRP Legacy");
+    assert_eq!(active_v6c.glamour_plate_link, 4);
+    assert_eq!(active_v6c.main_hand_base_item_id(), 38_737);
+    assert_eq!(active_v6c.main_hand().stain0_id, 12);
+    assert_eq!(active_v6c.main_hand().stain1_id, 0);
+    assert_eq!(active_v6c.main_hand().flags, 0x1f);
+    assert_eq!(active_v6c.glasses_ids, [0, 0]);
+    assert!(!active_v6c.display_facewear());
+
+    // Version 0x6d: 452-byte entries keep stain1_id & glasses_ids, but clear bit 6 (< 0x6e).
+    let mut v6d = GearsetData {
+        file_version: VERSION_GLASSES,
+        current_gearset_index: 1,
+        has_unsaved_changes: false,
+        entries: vec![GearsetEntry::default(); SLOT_COUNT],
+    };
+    v6d.entries[1].id = 1;
+    v6d.entries[1].flags = GEARSET_FLAG_EXISTS | GEARSET_FLAG_DISPLAY_FACEWEAR;
+    v6d.entries[1].items[0].stain1_id = 33;
+    v6d.entries[1].glasses_ids = [7, 8];
+    let raw_v6d = v6d.to_bytes();
+    assert_eq!(
+        raw_v6d.len(),
+        HEADER_SIZE + 1 + 4 + SLOT_COUNT * ENTRY_SIZE_V6D + TRAILING_PADDING_SIZE
+    );
+    let parsed_v6d = GearsetData::parse(&raw_v6d).expect("parse v6d");
+    let active_v6d = parsed_v6d.synced_active_gearset().expect("active v6d");
+    assert_eq!(active_v6d.main_hand().stain1_id, 33);
+    assert_eq!(active_v6d.glasses_ids, [7, 8]);
+    assert!(!active_v6d.display_facewear());
+
+    // Version < 0x6b resets glamour_plate_link to 0.
+    let mut v6a = GearsetData {
+        file_version: VERSION_GLAMOUR_PLATE - 1,
+        current_gearset_index: 0,
+        has_unsaved_changes: false,
+        entries: vec![GearsetEntry::default(); SLOT_COUNT],
+    };
+    v6a.entries[0].id = 0;
+    v6a.entries[0].flags = GEARSET_FLAG_EXISTS;
+    v6a.entries[0].glamour_plate_link = 9;
+    let mut raw_v6a = v6a.to_bytes();
+    raw_v6a[HEADER_SIZE + 1 + 4 + 0x32] ^= 9;
+    let parsed_v6a = GearsetData::parse(&raw_v6a).expect("parse v6a");
+    assert_eq!(parsed_v6a.entries[0].glamour_plate_link, 0);
+}
+
+#[test]
+fn gearset_unsaved_mismatch_index_clamping_and_utf8_name_truncation() {
+    let mut gs = GearsetData {
+        current_gearset_index: 2,
+        has_unsaved_changes: true,
+        ..Default::default()
+    };
+    gs.entries[2].id = 2;
+    gs.entries[2].class_job_id = 13;
+    gs.entries[2].flags = GEARSET_FLAG_EXISTS;
+    gs.entries[2].items[0].item_id = 49_153;
+    // 20 CJK characters = 60 UTF-8 bytes (> 47 byte capacity).
+    gs.entries[2].name = "裁".repeat(20);
+
+    let parsed = GearsetData::parse(&gs.to_bytes()).expect("parse unsaved");
+    assert!(!parsed.is_synced());
+    let active = parsed.active_gearset().expect("active even when unsaved");
+    // 47 / 3 = 15 CJK chars = 45 bytes, cleanly truncated on UTF-8 boundary.
+    assert_eq!(active.name, "裁".repeat(15));
+    assert!(parsed.synced_active_gearset().is_none());
+
+    // Equip mismatch suppresses synced_active_gearset even when has_unsaved_changes == false.
+    gs.has_unsaved_changes = false;
+    gs.entries[2].flags = GEARSET_FLAG_EXISTS | GEARSET_FLAG_HAS_EQUIP_MISMATCH;
+    let parsed_mismatch = GearsetData::parse(&gs.to_bytes()).expect("parse mismatch");
+    assert!(parsed_mismatch.is_synced());
+    assert!(
+        parsed_mismatch
+            .active_gearset()
+            .unwrap()
+            .has_equip_mismatch()
+    );
+    assert!(parsed_mismatch.synced_active_gearset().is_none());
+
+    // current_gearset_index = 0xFF yields no active gearset and !is_synced().
+    let none_gs = GearsetData::default();
+    let parsed_none = GearsetData::parse(&none_gs.to_bytes()).expect("parse default");
+    assert_eq!(parsed_none.current_gearset_index, INDEX_NONE);
+    assert!(!parsed_none.is_synced());
+    assert!(parsed_none.active_gearset().is_none());
+    assert!(parsed_none.synced_active_gearset().is_none());
+
+    // Raw current_gearset_index > 99 (for example 100 or 200) clamps to 0xFF.
+    for raw_index in [100u8, 150u8, 254u8] {
+        let mut raw = GearsetData::default().to_bytes();
+        raw[HEADER_SIZE + 1 + 1] = raw_index ^ XOR_KEY;
+        let clamped = GearsetData::parse(&raw).expect("parse clamped index");
+        assert_eq!(clamped.current_gearset_index, INDEX_NONE);
+        assert!(!clamped.is_synced());
+        assert!(clamped.active_gearset().is_none());
+    }
+}
+
+#[test]
+fn gearset_errors_and_limits() {
+    assert_eq!(
+        GearsetData::parse(&[]),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "empty input",
+        })
+    );
+    assert_eq!(
+        GearsetData::parse(&[0u8; 10]),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "truncated header",
+        })
+    );
+    assert_eq!(
+        GearsetData::parse(&[0u8; 16]),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "truncated header",
+        })
+    );
+
+    let valid = GearsetData::default().to_bytes();
+
+    // Wrong file_id.
+    let mut bad_id = valid.clone();
+    bad_id[0..2].copy_from_slice(&4u16.to_le_bytes());
+    assert_eq!(
+        GearsetData::parse(&bad_id),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "unexpected file ID",
+        })
+    );
+
+    // actual_payload_size too small (< 5).
+    let mut small_payload = valid.clone();
+    small_payload[8..12].copy_from_slice(&4u32.to_le_bytes());
+    assert_eq!(
+        GearsetData::parse(&small_payload),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "payload too small",
+        })
+    );
+
+    // actual_payload_size > max_payload_size.
+    let mut exceeds_max = valid.clone();
+    exceeds_max[4..8].copy_from_slice(&100u32.to_le_bytes());
+    exceeds_max[8..12].copy_from_slice(&200u32.to_le_bytes());
+    assert_eq!(
+        GearsetData::parse(&exceeds_max),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "actual payload length exceeds max payload length",
+        })
+    );
+
+    // Truncated payload mid-write.
+    assert_eq!(
+        GearsetData::parse(&valid[..1000]),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "declared payload length exceeds input",
+        })
+    );
+
+    // Corrupt XOR marker at offset 0x10.
+    let mut bad_marker = valid.clone();
+    bad_marker[HEADER_SIZE] = 0x00;
+    assert_eq!(
+        GearsetData::parse(&bad_marker),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "missing 0xFF XOR marker",
+        })
+    );
+
+    // Valid marker + 4-byte header, but fewer bytes than one full entry.
+    let mut zero_entries = vec![0u8; HEADER_SIZE + 1 + 4 + 16];
+    zero_entries[0..2].copy_from_slice(&FILE_ID.to_le_bytes());
+    zero_entries[2..4].copy_from_slice(&VERSION_FACEWEAR_FLAG.to_le_bytes());
+    zero_entries[4..8].copy_from_slice(&(1u32 + 4 + 16).to_le_bytes());
+    zero_entries[8..12].copy_from_slice(&(1u32 + 4 + 16).to_le_bytes());
+    zero_entries[HEADER_SIZE] = XOR_MARKER;
+    assert_eq!(
+        GearsetData::parse(&zero_entries),
+        Err(Error::InvalidData {
+            format: "GEARSET.DAT",
+            reason: "payload contains no gearset entries",
+        })
+    );
+
+    // Input budget exceeded.
+    assert_eq!(
+        GearsetData::parse_with_limits(
+            &valid,
+            Limits {
+                max_input_bytes: 1024,
+                max_entries: 1024,
+            },
+        ),
+        Err(Error::BudgetExceeded {
+            format: "GEARSET.DAT",
+            what: "input",
+        })
+    );
+
+    // Entries budget exceeded.
+    assert_eq!(
+        GearsetData::parse_with_limits(
+            &valid,
+            Limits {
+                max_input_bytes: 1024 * 1024,
+                max_entries: 10,
+            },
+        ),
+        Err(Error::BudgetExceeded {
+            format: "GEARSET.DAT",
+            what: "entries",
+        })
+    );
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn dat_types_implement_serde() {
@@ -650,6 +1045,10 @@ fn dat_types_implement_serde() {
     assert_serde::<Limits>();
     assert_serde::<FfxivCfg>();
     assert_serde::<CommonDat>();
+    assert_serde::<GearsetEquipSlot>();
+    assert_serde::<GearsetItem>();
+    assert_serde::<GearsetEntry>();
+    assert_serde::<GearsetData>();
     assert_serde::<HotbarCommandType>();
     assert_serde::<HotbarSlot>();
     assert_serde::<HotbarData>();

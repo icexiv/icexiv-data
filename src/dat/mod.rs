@@ -1,6 +1,6 @@
 //! Pure parsers for FFXIV client configuration (`FFXIV.cfg`) and local
-//! character save files (`COMMON.DAT`, `HOTBAR.DAT`, `KEYBIND.DAT`,
-//! `ADDON.DAT`).
+//! character save files (`COMMON.DAT`, `GEARSET.DAT`, `HOTBAR.DAT`,
+//! `KEYBIND.DAT`, `ADDON.DAT`).
 //!
 //! All parsers operate strictly on in-memory `&[u8]` or `&str` inputs without
 //! filesystem, OS environment, watcher, or async runtime dependencies. Input
@@ -10,6 +10,7 @@
 pub mod addon;
 pub mod cfg;
 pub mod common;
+pub mod gearset;
 pub mod hotbar;
 pub mod keybind;
 
@@ -19,6 +20,11 @@ pub use addon::{
 };
 pub use cfg::FfxivCfg;
 pub use common::CommonDat;
+pub use gearset::{
+    GEARSET_FLAG_DISPLAY_FACEWEAR, GEARSET_FLAG_DISPLAY_HEADGEAR, GEARSET_FLAG_DISPLAY_WEAPON,
+    GEARSET_FLAG_EXISTS, GEARSET_FLAG_HAS_EQUIP_MISMATCH, GEARSET_FLAG_VISOR_TOGGLED, GearsetData,
+    GearsetEntry, GearsetEquipSlot, GearsetItem,
+};
 pub use hotbar::{HotbarCommandType, HotbarData, HotbarSlot};
 pub use keybind::{KeyModifiers, KeybindBinding, KeybindData, Shortcut, XivKeyCode};
 
