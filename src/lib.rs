@@ -10,6 +10,7 @@ pub mod eqdp;
 pub mod eqp;
 pub mod est;
 pub mod excel;
+pub mod fdt;
 pub mod gmp;
 pub mod grass;
 pub mod havok;

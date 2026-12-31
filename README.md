@@ -354,6 +354,18 @@ discovery:
 Enable the optional `serde` feature to derive `Serialize` and `Deserialize` on
 `dat` data types.
 
+## Bitmap font indices
+
+`fdt::Fdt` parses Win32 `fcsv0100` (`.fdt`) bitmap font index tables from
+in-memory bytes without I/O. It validates file, `fthd` and optional `knhd`
+section headers, offsets, non-overlap and entry budgets via `parse` and
+`parse_with_limits`, decodes big-endian packed UTF-8 codepoints (ASCII and
+multi-byte CJK/Unicode scalar values) while retaining raw codepoints and
+Shift-JIS codes, and provides `glyph(char)` (`O(log n)` on sorted tables) and
+`kerning(char, char)` lookups alongside `sheet()`, `channel()`, `advance_x()`
+and `y_offset()` helpers. Enable the optional `serde` feature to derive
+`Serialize` and `Deserialize` on `fdt` data types.
+
 ## Resource access
 
 Read a resource from a local installation with the `local` feature:
